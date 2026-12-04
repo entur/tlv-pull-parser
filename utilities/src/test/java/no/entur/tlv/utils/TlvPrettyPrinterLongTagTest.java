@@ -7,8 +7,8 @@ import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
 
 /**
- * A tag of more than 4 bytes is printed as malformed, as the parsers do not return it (it does not fit in an int): the
- * level ends there, as in the parsers.
+ * A tag of more than 4 bytes is marked as malformed, as the parsers stop there (it does not fit in an int), but it is
+ * printed in full, and so is what follows it, except in tag-length lists with the values elsewhere.
  */
 
 public class TlvPrettyPrinterLongTagTest {
@@ -27,15 +27,18 @@ public class TlvPrettyPrinterLongTagTest {
 
 	@Test
 	public void testTlvFiveByteTagIsMalformed() {
-		assertEquals("1F DF 82 83 [malformed tag]\n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("1FDF828304" + "01" + "AA")).toString());
+		assertEquals("1F DF 82 83 04 01 [malformed tag]\n                  AA \n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("1FDF828304" + "01" + "AA")).toString());
 	}
 
 	@Test
-	public void testTlvFiveByteTagEndsTheLevel() {
-		// the second 5A is not printed, as the parsers do not return it
+	public void testTlvAfterFiveByteTag() {
+		// the parsers stop at the 5 byte tag, and do not return the second 5A
 		String expected = "5A 01 \n"
 				+ "      01 \n"
-				+ "1F DF 82 83 [malformed tag]\n";
+				+ "1F DF 82 83 04 01 [malformed tag]\n"
+				+ "                  AA \n"
+				+ "5A 01 \n"
+				+ "      02 \n";
 
 		assertEquals(expected, PRETTY_PRINTER.tlv(HexFormat.of().parseHex("5A0101" + "1FDF828304" + "01AA" + "5A0102")).toString());
 	}
@@ -43,7 +46,8 @@ public class TlvPrettyPrinterLongTagTest {
 	@Test
 	public void testTlvFiveByteTagInPayloadDoesNotEndTheParent() {
 		String expected = "70 07 \n"
-				+ "      1F DF 82 83 [malformed tag]\n"
+				+ "      1F DF 82 83 04 01 [malformed tag]\n"
+				+ "                        AA \n"
 				+ "5A 01 \n"
 				+ "      01 \n";
 
@@ -59,7 +63,7 @@ public class TlvPrettyPrinterLongTagTest {
 
 		PRETTY_PRINTER.tl(tagLengths, 0, tagLengths.length, output, 0, 0);
 
-		assertEquals("9F 02 06 \n1F DF 82 83 [malformed tag]\n", output.toString());
+		assertEquals("9F 02 06 \n1F DF 82 83 04 06 [malformed tag]\n", output.toString());
 	}
 
 	// tag-length with the values elsewhere

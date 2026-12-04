@@ -86,5 +86,9 @@ pullParser.setPaddingFF(true);
 
 which applies to the child parsers too. The pretty-printer has the same setting: `TlvPrettyPrinter.newBuilder().withPaddingFF(true)`.
 
+The pretty-printer also prints data which the parsers do not return, as it is malformed, as far as it can be read, and marks 
+where the parsers stop with `[malformed tag]` or `[malformed length]`. For example, it goes on after a tag of more than 4 bytes, 
+and prints the content of a constructed data object of indefinite length up to its end-of-contents.
+
 # Release
 Release version is determined from the latest release tag. Add `[major|minor|patch]` to the commit message to control version increment. 

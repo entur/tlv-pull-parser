@@ -98,25 +98,25 @@ public class TlvPrettyPrinterTest {
 	@Test
 	public void testLongFormLengthOverflowingToNegativeIsMalformed() {
 		// 5A 02 12 34, then 5A with length 84 80 00 00 00 = 0x80000000, which is negative as an int
-		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 84 " + PAN + "[malformed length]\n", tlv("5A021234" + "5A84800000004142"));
+		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 84 " + PAN + "[malformed length]\n      41 42 \n", tlv("5A021234" + "5A84800000004142"));
 	}
 
 	@Test
 	public void testLongFormLengthOverflowingOffsetIsMalformed() {
 		// 5A 02 12 34, then 5A with length 84 7F FF FF FF = Integer.MAX_VALUE, so offset + length overflows
-		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 84 " + PAN + "[malformed length]\n", tlv("5A021234" + "5A847FFFFFFF4142"));
+		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 84 " + PAN + "[malformed length]\n      41 42 \n", tlv("5A021234" + "5A847FFFFFFF4142"));
 	}
 
 	@Test
 	public void testLongFormLengthWithMoreBytesThanFitInAnIntIsMalformed() {
 		// 5A 02 12 34, then 5A with length 85 01 00 00 00 00 = 2^32, which truncates to 0 as an int
-		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 85 " + PAN + "[malformed length]\n", tlv("5A021234" + "5A8501000000004142"));
+		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 85 " + PAN + "[malformed length]\n      41 42 \n", tlv("5A021234" + "5A8501000000004142"));
 	}
 
 	@Test
 	public void testLongFormLengthWithFiveBytesIsMalformedEvenIfTheLengthFits() {
 		// 5A with length 85 00 00 00 00 02; ISO 7816-4 allows at most 4 length bytes
-		assertEquals("5A 85 " + PAN + "[malformed length]\n", tlv("5A8500000000024142" + "5A01FF"));
+		assertEquals("5A 85 " + PAN + "[malformed length]\n      41 42 \n5A 01 " + PAN + "\n      FF \n", tlv("5A8500000000024142" + "5A01FF"));
 	}
 
 	@Test
@@ -130,7 +130,7 @@ public class TlvPrettyPrinterTest {
 	@Test
 	public void testLongFormLengthPastLimitIsMalformed() {
 		// 5A 02 12 34, then 5A with length 82 01 00 = 256, but no payload
-		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 82 " + PAN + "[malformed length]\n", tlv("5A021234" + "5A820100"));
+		assertEquals("5A 02 " + PAN + "\n      12 34 \n5A 82 " + PAN + "[malformed length]\n      \n", tlv("5A021234" + "5A820100"));
 	}
 
 	@Test
@@ -144,27 +144,28 @@ public class TlvPrettyPrinterTest {
 		assertEquals("6F 08 -- Template, File Control Parameters and File Management Data (FCI) \n"
 				+ "      5A 02 " + PAN + "\n"
 				+ "            12 34 \n"
-				+ "      5A 82 " + PAN + "[malformed length]\n", tlv("6F08" + "5A021234" + "5A820100"));
+				+ "      5A 82 " + PAN + "[malformed length]\n"
+				+ "            \n", tlv("6F08" + "5A021234" + "5A820100"));
 	}
 
 	@Test
 	public void testLongFormLengthWithFourBytesUpToLimit() {
 		assertEquals("5A 84 " + PAN + "\n      41 42 \n", tlv("5A84000000024142"));
 		// one more than what is left
-		assertEquals("5A 84 " + PAN + "[malformed length]\n", tlv("5A84000000034142"));
+		assertEquals("5A 84 " + PAN + "[malformed length]\n      41 42 \n", tlv("5A84000000034142"));
 	}
 
 	@Test
 	public void testLongFormLengthWithOneByteUpToLimit() {
 		assertEquals("5A 81 " + PAN + "\n      41 42 \n", tlv("5A81024142"));
 		// one more than what is left
-		assertEquals("5A 81 " + PAN + "[malformed length]\n", tlv("5A81034142"));
+		assertEquals("5A 81 " + PAN + "[malformed length]\n      41 42 \n", tlv("5A81034142"));
 	}
 
 	@Test
 	public void testTagLengthLongFormLengthWithMoreBytesThanFitInAnIntIsMalformed() {
 		// 9F02 with length 85 01 00 00 00 00 = 2^32, then 9F03 01
-		assertEquals("9F 02 85 -- Authorised Amount (Numeric) [malformed length]\n", tl("9F02850100000000" + "9F0301"));
+		assertEquals("9F 02 85 -- Authorised Amount (Numeric) [malformed length]\n9F 03 01 -- Amount, Other (Numeric)\n", tl("9F02850100000000" + "9F0301"));
 		// 9F02 06, then 9F03 with length 85 00 00 00 00 01
 		assertEquals("9F 02 06 -- Authorised Amount (Numeric)\n9F 03 85 -- Amount, Other (Numeric) [malformed length]\n", tl("9F0206" + "9F03850000000001"));
 	}
@@ -172,7 +173,7 @@ public class TlvPrettyPrinterTest {
 	@Test
 	public void testTagLengthLongFormLengthOverflowingToNegativeIsMalformed() {
 		// 9F02 with length 84 80 00 00 00 = 0x80000000, which is negative as an int, then 9F03 01
-		assertEquals("9F 02 84 -- Authorised Amount (Numeric) [malformed length]\n", tl("9F028480000000" + "9F0301"));
+		assertEquals("9F 02 84 -- Authorised Amount (Numeric) [malformed length]\n9F 03 01 -- Amount, Other (Numeric)\n", tl("9F028480000000" + "9F0301"));
 	}
 
 	@Test
