@@ -8,7 +8,7 @@ This project hosts a TLV parser and a few utilities for working with TLV content
      * code structure mirrors TLV data structure
  * Customizable TLV pretty-printer
  
-The project has zero dependencies.
+The project has zero dependencies, and runs on Java 8 and later, including Android.
 
 # License
 [European Union Public Licence v1.2](https://eupl.eu/).

@@ -25,6 +25,12 @@ java {
     }
 }
 
+// The libraries run on Java 8 and later, and on Android: compile against the Java 8 API, which also marks the published
+// artifacts as for Java 8. The tests use the toolchain.
+tasks.named('compileJava') {
+    options.release = 8
+}
+
 tasks.named('test') {
     // Use JUnit Platform for unit tests.
     useJUnitPlatform()
