@@ -82,6 +82,7 @@ public class TagLengthPullParser extends AbstractTagPullParser {
 		this.length = 0;
 
 		this.malformed = false;
+		this.tagOffset = offset;
 	}
 
 	/**
@@ -132,6 +133,7 @@ public class TagLengthPullParser extends AbstractTagPullParser {
 		this.length = 0;
 
 		this.malformed = false;
+		this.tagOffset = offset;
 	}
 
 

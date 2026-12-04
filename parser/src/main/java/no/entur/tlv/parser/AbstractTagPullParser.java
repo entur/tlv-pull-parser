@@ -16,6 +16,9 @@ abstract class AbstractTagPullParser {
 	/** Whether parsing stopped at malformed data, rather than at the end. */
 	protected boolean malformed;
 
+	/** The offset of the tag which was read last, or of the malformed data object. */
+	protected int tagOffset;
+
 	/** Whether FF is padding (ISO/IEC 7816-4), rather than the first byte of a tag (EMV). */
 	protected boolean paddingFF;
 
@@ -42,10 +45,17 @@ abstract class AbstractTagPullParser {
 	 */
 
 	protected int readTag() {
+		if(malformed) {
+			// stopped, at the malformed data object
+			return -1;
+		}
+
 		// padding; FF only if so set, as it is a valid first tag byte in EMV
 		while(offset < limit && (buffer[offset] == 0x00 || (paddingFF && buffer[offset] == (byte) 0xFF))) {
 			offset++;
 		}
+
+		tagOffset = offset;
 
 		if(offset >= limit) {
 			return -1;
@@ -106,6 +116,21 @@ abstract class AbstractTagPullParser {
 
 	public boolean isMalformed() {
 		return malformed;
+	}
+
+	/**
+	 * The offset in the buffer of the tag which {@link #nextTag()} returned last, after any padding before it. Together
+	 * with the tag, which is its bytes, it says where the data object (or tag-length pair) is in the buffer.
+	 * <br><br>
+	 * After {@link #nextTag()} returned -1 for malformed data (see {@link #isMalformed()}), it is the offset of the
+	 * malformed data object, which was not returned; at the end of the data, it is the end. Before the first tag, it is the
+	 * start of the data.
+	 *
+	 * @return the offset of the tag
+	 */
+
+	public int getTagOffset() {
+		return tagOffset;
 	}
 
 	/**

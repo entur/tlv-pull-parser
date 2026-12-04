@@ -24,28 +24,28 @@ public class TlvPrettyPrinterCutOffTest {
 	public void testTlvCutOffTag() {
 		String expected = "5A 01 -- Application PAN \n"
 				+ "      01 \n"
-				+ "9F [malformed tag]\n";
+				+ "9F [malformed]\n";
 
 		assertEquals(expected, PRETTY_PRINTER.tlv(HexFormat.of().parseHex("5A0101" + "9F")).toString());
 	}
 
 	@Test
 	public void testTlvCutOffThreeByteTag() {
-		assertEquals("9F 81 [malformed tag]\n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("9F81")).toString());
+		assertEquals("9F 81 [malformed]\n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("9F81")).toString());
 	}
 
 	@Test
 	public void testTlvTagWithoutLength() {
 		String expected = "5A 01 -- Application PAN \n"
 				+ "      01 \n"
-				+ "5A -- Application PAN [malformed length]\n";
+				+ "5A [malformed]\n";
 
 		assertEquals(expected, PRETTY_PRINTER.tlv(HexFormat.of().parseHex("5A0101" + "5A")).toString());
 	}
 
 	@Test
 	public void testTlvMultiByteTagWithoutLength() {
-		assertEquals("9F 02 -- Amount [malformed length]\n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("9F02")).toString());
+		assertEquals("9F 02 [malformed]\n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("9F02")).toString());
 	}
 
 	@Test
@@ -53,7 +53,7 @@ public class TlvPrettyPrinterCutOffTest {
 		String expected = "70 04 \n"
 				+ "      5A 01 -- Application PAN \n"
 				+ "            01 \n"
-				+ "      9F [malformed tag]\n"
+				+ "      9F [malformed]\n"
 				+ "5A 01 -- Application PAN \n"
 				+ "      02 \n";
 
@@ -69,7 +69,7 @@ public class TlvPrettyPrinterCutOffTest {
 
 		PRETTY_PRINTER.tl(tagLengths, 0, tagLengths.length, output, 0, 0);
 
-		assertEquals("9F 02 06 -- Amount\n9F [malformed tag]\n", output.toString());
+		assertEquals("9F 02 06 -- Amount\n9F [malformed]\n", output.toString());
 	}
 
 	@Test
@@ -79,7 +79,7 @@ public class TlvPrettyPrinterCutOffTest {
 
 		PRETTY_PRINTER.tl(tagLengths, 0, tagLengths.length, output, 0, 0);
 
-		assertEquals("9F 02 06 -- Amount\n5A -- Application PAN [malformed length]\n", output.toString());
+		assertEquals("9F 02 06 -- Amount\n5A [malformed]\n", output.toString());
 	}
 
 	// tag-length with the values elsewhere
@@ -93,7 +93,7 @@ public class TlvPrettyPrinterCutOffTest {
 
 		String expected = "9F 02 01 -- Amount:\n"
 				+ "         42\n"
-				+ "9F [malformed tag]\n";
+				+ "9F [malformed]\n";
 		assertEquals(expected, output.toString());
 	}
 
@@ -106,7 +106,7 @@ public class TlvPrettyPrinterCutOffTest {
 
 		String expected = "9F 02 01 -- Amount:\n"
 				+ "         42\n"
-				+ "5A -- Application PAN [malformed length]\n";
+				+ "5A [malformed]\n";
 		assertEquals(expected, output.toString());
 	}
 

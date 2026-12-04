@@ -205,6 +205,7 @@ public class LenientTlvPullParser extends AbstractTagPullParser {
 		this.payloadLength = 0;
 
 		this.malformed = false;
+		this.tagOffset = offset;
 	}
 
 	/**

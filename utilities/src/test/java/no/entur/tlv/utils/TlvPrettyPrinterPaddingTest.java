@@ -141,14 +141,14 @@ public class TlvPrettyPrinterPaddingTest {
 
 	@Test
 	public void testTlvIncompleteTagStartingWithFF() {
-		assertEquals("FF [malformed tag]\n", tlv("FF"));
+		assertEquals("FF [malformed]\n", tlv("FF"));
 	}
 
 	@Test
 	public void testTlvIncompleteTagStartingWithFFAfterElement() {
 		String expected = "5A 01 -- Application PAN \n"
 				+ "      01 \n"
-				+ "FF FF [malformed tag]\n";
+				+ "FF FF [malformed]\n";
 
 		assertEquals(expected, tlv("5A0101" + "FFFF"));
 	}
@@ -165,12 +165,12 @@ public class TlvPrettyPrinterPaddingTest {
 
 	@Test
 	public void testTagLengthIncompleteTagStartingWithFF() {
-		assertEquals("FF [malformed tag]\n", tl("FF"));
+		assertEquals("FF [malformed]\n", tl("FF"));
 	}
 
 	@Test
 	public void testTagLengthIncompleteTagStartingWithFFAfterElement() {
-		assertEquals("9F 02 06 -- Amount\nFF FF [malformed tag]\n", tl("9F0206" + "FFFF"));
+		assertEquals("9F 02 06 -- Amount\nFF FF [malformed]\n", tl("9F0206" + "FFFF"));
 	}
 
 	@Test
@@ -193,14 +193,14 @@ public class TlvPrettyPrinterPaddingTest {
 
 	@Test
 	public void testTagLengthWithExternalValueIncompleteTagStartingWithFF() {
-		assertEquals("FF [malformed tag]\n", tagLengthWithExternalValue("FF", "42"));
+		assertEquals("FF [malformed]\n", tagLengthWithExternalValue("FF", "42"));
 	}
 
 	@Test
 	public void testTagLengthWithExternalValueIncompleteTagStartingWithFFAfterElement() {
 		String expected = "9F 02 01 -- Amount:\n"
 				+ "         42\n"
-				+ "FF FF [malformed tag]\n";
+				+ "FF FF [malformed]\n";
 
 		assertEquals(expected, tagLengthWithExternalValue("9F0201" + "FFFF", "42"));
 	}

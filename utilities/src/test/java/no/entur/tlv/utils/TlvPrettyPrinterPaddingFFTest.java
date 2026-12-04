@@ -79,7 +79,7 @@ public class TlvPrettyPrinterPaddingFFTest {
 	public void testTlvWithoutPaddingFFTheSameBytesAreAnotherTag() {
 		// FF5F with 02 as its payload, which is cut off, and then 6E
 		String expected = "FF 5F 01 \n"
-				+ "         02 [malformed length]\n"
+				+ "         02 [malformed]\n"
 				+ "6E 00 \n";
 
 		assertEquals(expected, EMV_PRETTY_PRINTER.tlv(HexFormat.of().parseHex("FF" + "5F0102" + "6E00")).toString());
@@ -95,7 +95,7 @@ public class TlvPrettyPrinterPaddingFFTest {
 
 	@Test
 	public void testTlvTagWithoutLengthAfterPaddingFF() {
-		assertEquals("5A -- Application PAN [malformed length]\n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("FF" + "5A")).toString());
+		assertEquals("5A [malformed]\n", PRETTY_PRINTER.tlv(HexFormat.of().parseHex("FF" + "5A")).toString());
 	}
 
 	// tag-length
