@@ -12,7 +12,10 @@ public class TagLengthPullParser {
 	protected int offset;
 	
 	protected int length;
-	
+
+	/** Whether parsing stopped at malformed data, rather than at the end. */
+	protected boolean malformed;
+
 	public TagLengthPullParser() {
 	}
 
@@ -27,8 +30,8 @@ public class TagLengthPullParser {
 	/**
 	 * Get the next tag, or -1 if no more tags are available.
 	 *
-	 * The value -1 is also returned if the data is malformed. If the tag is longer than 4 bytes (it does not fit in an int),
-	 * the parser stops: this and all later calls return -1, also if more data follows.
+	 * The value -1 is also returned if the data is malformed, see {@link #isMalformed()}: the parser then stops, so this and
+	 * all later calls return -1, also if more data follows. That includes a tag longer than 4 bytes (it does not fit in an int).
 	 *
 	 * @return next tag, or -1
 	 */
@@ -37,19 +40,22 @@ public class TagLengthPullParser {
 		// no length until a tag has been read
 		this.length = 0;
 
+		// padding; FF is not padding, it is a valid first tag byte in EMV
+		while(offset < limit && buffer[offset] == 0x00) {
+			offset++;
+		}
+
 		if(offset >= limit) {
 			return -1;
 		}
-		
+
 		int tag = -1;
-		int b;
-		do {
-			b = buffer[offset];
-			offset++;
-			if(offset >= limit) {
-				return -1;
-			}
-		} while(b == 0x00); // padding; FF is not padding, it is a valid first tag byte in EMV
+		int b = buffer[offset];
+		offset++;
+		if(offset >= limit) {
+			// not enough bytes for payload length
+			return malformed();
+		}
 
 		switch (b & 0x1F) {
 		case 0x1F:
@@ -58,13 +64,12 @@ public class TagLengthPullParser {
 			offset++;
 			if(offset >= limit) {
 				// not enough bytes for payload length
-				return -1;
+				return malformed();
 			}
 			while ((b & 0x80) == 0x80) {
 				if((tag >>> 16) != 0) {
 					// tag of more than 4 bytes, which does not fit in an int
-					offset = limit;
-					return -1;
+					return malformed();
 				}
 				tag <<= 8;
 				tag |= (b & 0x7F);
@@ -72,7 +77,7 @@ public class TagLengthPullParser {
 				offset++;
 				if(offset >= limit) {
 					// not enough bytes for payload length
-					return -1;
+					return malformed();
 				}
 			}
 			tag <<= 8;
@@ -104,10 +109,9 @@ public class TagLengthPullParser {
 			int count = b & 0x7F;
 			if(count > 4 || count > limit - offset) {
 				// length does not fit in an int, or not enough bytes for count
-				offset = limit;
-				return -1;
+				return malformed();
 			}
-			
+
 			payloadLength = 0;
 			for (int i = 0; i < count; i++) {
 				b = buffer[offset] & 0xFF;
@@ -118,13 +122,34 @@ public class TagLengthPullParser {
 			}
 			if(payloadLength < 0) {
 				// length does not fit in an int
-				offset = limit;
-				return -1;
+				return malformed();
 			}
 		}
 		this.length = payloadLength;
-		
+
 		return tag;
+	}
+
+	private int malformed() {
+		malformed = true;
+		// stop: the rest cannot be told apart from the malformed pair
+		offset = limit;
+		return -1;
+	}
+
+	/**
+	 * Whether the data is malformed: {@link #nextTag()} returned -1 not because there are no more tag-length pairs, but
+	 * because the next one is not complete or cannot be returned. That is a tag or length which is cut off, a tag of more
+	 * than 4 bytes, or a length which does not fit in an int. Also when {@link #writeTagsToStream(ByteArrayOutputStream)}
+	 * stopped at a pair which is not complete.
+	 * <br><br>
+	 * This stays true until a payload is set, or for a child parser, until it is given another payload.
+	 *
+	 * @return true if the parser stopped at malformed data, false if at the end of the data or not yet stopped
+	 */
+
+	public boolean isMalformed() {
+		return malformed;
 	}
 
 	public byte[] getBuffer() {
@@ -142,11 +167,13 @@ public class TagLengthPullParser {
 
 		// no length until a tag has been read
 		this.length = 0;
+
+		this.malformed = false;
 	}
-	
+
 	/**
 	 * Write the tags (without lengths) of the remaining tag-length pairs to a stream. <code>00</code> padding before a
-	 * tag is skipped. Stops at the first incomplete pair.
+	 * tag is skipped. Stops at the first incomplete pair, which makes the parser malformed (see {@link #isMalformed()}).
 	 * <p>
 	 * This consumes the parser: the rest of the payload is read, so {@link #nextTag()} returns -1 and
 	 * {@link #getLength()} returns 0 afterwards, until a new payload is set.
@@ -170,11 +197,12 @@ public class TagLengthPullParser {
 			}
 
 			int startOffset = offset;
-			
+
 			int b = buffer[offset];
 			offset++;
 			if(offset >= limit) {
 				// not enough bytes for payload length
+				malformed();
 				return tagCount;
 			}
 
@@ -184,6 +212,7 @@ public class TagLengthPullParser {
 				offset++;
 				if(offset >= limit) {
 					// not enough bytes for payload length
+					malformed();
 					return tagCount;
 				}
 				while ((b & 0x80) == 0x80) {
@@ -191,6 +220,7 @@ public class TagLengthPullParser {
 					offset++;
 					if(offset >= limit) {
 						// not enough bytes for payload length
+						malformed();
 						return tagCount;
 					}
 				}
@@ -198,12 +228,12 @@ public class TagLengthPullParser {
 			default:
 				break;
 			}
-			
+
 			int endOffset = offset;
-	
+
 			b = buffer[offset];
 			offset++;
-	
+
 			if ((b & 0x80) != 0x00) {
 				/* long form */
 				int count = b & 0x7F;
@@ -211,7 +241,7 @@ public class TagLengthPullParser {
 			}
 			if(offset > limit) {
 				// not enough bytes for the length; leave the parser at the end
-				offset = limit;
+				malformed();
 				return tagCount;
 			}
 			bout.write(buffer, startOffset, endOffset - startOffset);
@@ -240,6 +270,8 @@ public class TagLengthPullParser {
 
 		// no length until a tag has been read
 		this.length = 0;
+
+		this.malformed = false;
 	}
 	
 	

@@ -49,7 +49,10 @@ public class LenientTlvPullParser {
 	
 	private int payloadOffset;
 	private int payloadLength;
-	
+
+	// whether parsing stopped at malformed data, rather than at the end
+	private boolean malformed;
+
 	private LenientTlvPullParser tlvPayloadParser;
 	private TagLengthPullParser tagLengthPayloadParser;
 	
@@ -67,8 +70,8 @@ public class LenientTlvPullParser {
 	/**
 	 * Get the next tag, or -1 if not more tags available. After -1, the payload is empty.
 	 *
-	 * The value -1 is also returned if the data is malformed. If the tag is longer than 4 bytes (it does not fit in an int),
-	 * the parser stops: this and all later calls return -1, also if more data follows.
+	 * The value -1 is also returned if the data is malformed, see {@link #isMalformed()}: the parser then stops, so this and
+	 * all later calls return -1, also if more data follows. That includes a tag longer than 4 bytes (it does not fit in an int).
 	 *
 	 * @return next tag, or -1
 	 */
@@ -78,19 +81,22 @@ public class LenientTlvPullParser {
 		this.payloadOffset = offset;
 		this.payloadLength = 0;
 
+		// padding; FF is not padding, it is a valid first tag byte in EMV
+		while(offset < limit && buffer[offset] == 0x00) {
+			offset++;
+		}
+
 		if(offset >= limit) {
 			return -1;
 		}
-		
+
 		int tag = -1;
-		int b;
-		do {
-			b = buffer[offset];
-			offset++;
-			if(offset >= limit) {
-				return -1;
-			}
-		} while(b == 0x00); // padding; FF is not padding, it is a valid first tag byte in EMV
+		int b = buffer[offset];
+		offset++;
+		if(offset >= limit) {
+			// not enough bytes for payload length
+			return malformed();
+		}
 
 		switch (b & 0x1F) {
 		case 0x1F:
@@ -99,14 +105,12 @@ public class LenientTlvPullParser {
 			offset++;
 			if(offset >= limit) {
 				// not enough bytes for payload length
-
-				return -1;
+				return malformed();
 			}
 			while ((b & 0x80) == 0x80) {
 				if((tag >>> 16) != 0) {
 					// tag of more than 4 bytes, which does not fit in an int
-					offset = limit;
-					return -1;
+					return malformed();
 				}
 				tag <<= 8;
 				tag |= (b & 0x7F);
@@ -114,8 +118,7 @@ public class LenientTlvPullParser {
 				offset++;
 				if(offset >= limit) {
 					// not enough bytes for payload length
-
-					return -1;
+					return malformed();
 				}
 			}
 			tag <<= 8;
@@ -137,8 +140,7 @@ public class LenientTlvPullParser {
 
 		if((b & 0xFF) == 0x80) {
 			// indefinite length, which ISO/IEC 7816-4 does not use
-			offset = limit;
-			return -1;
+			return malformed();
 		}
 
 		if ((b & 0x80) == 0x00) {
@@ -149,10 +151,9 @@ public class LenientTlvPullParser {
 			int count = b & 0x7F;
 			if(count > 4 || count > limit - offset) {
 				// length does not fit in an int, or not enough bytes for count
-				offset = limit;
-				return -1;
+				return malformed();
 			}
-			
+
 			payloadLength = 0;
 			for (int i = 0; i < count; i++) {
 				b = buffer[offset];
@@ -162,19 +163,40 @@ public class LenientTlvPullParser {
 				payloadLength += b & 0xFF;
 			}
 		}
-		
+
 		if(payloadLength < 0 || payloadLength > limit - offset) {
 			// length does not fit in an int, or not enough bytes for payload
-			offset = limit;
-			return -1;
+			return malformed();
 		}
 
 		this.payloadOffset = offset;
 		this.payloadLength = payloadLength;
-		
+
 		offset += payloadLength;
-		
+
 		return tag;
+	}
+
+	private int malformed() {
+		malformed = true;
+		// stop: the rest cannot be told apart from the payload of the malformed data object
+		offset = limit;
+		return -1;
+	}
+
+	/**
+	 * Whether the data is malformed: {@link #nextTag()} returned -1 not because there are no more data objects, but because
+	 * the next one is not complete or cannot be returned. That is a tag, length or payload which is cut off, a tag of more
+	 * than 4 bytes, a length which does not fit in an int, or the indefinite length form.
+	 * <br><br>
+	 * This stays true until a buffer is set, or for a child parser, until it is given another payload. A child parser is
+	 * malformed on its own: malformed data in a payload does not make its parent malformed.
+	 *
+	 * @return true if the parser stopped at malformed data, false if at the end of the data or not yet stopped
+	 */
+
+	public boolean isMalformed() {
+		return malformed;
 	}
 
 	public int getNextTagOffset() {
@@ -264,6 +286,8 @@ public class LenientTlvPullParser {
 		// no payload until a tag has been read
 		this.payloadOffset = offset;
 		this.payloadLength = 0;
+
+		this.malformed = false;
 	}
 
 	public boolean skipTo(int targetTag) {

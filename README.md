@@ -36,6 +36,15 @@ do {
 } while(true);
 ```
 
+The parser returns -1 both at the end of the data and at malformed data, like a payload which is cut off, and then stops. 
+Tell the two apart with
+
+```java
+if(pullParser.isMalformed()) {
+  // the data is not complete, or not TLV
+}
+```
+
 The parser does not automatically go into child containers (i.e. like a JSON pull parser would), drill down must be done manually.  
 
 For targeting a structure like 
