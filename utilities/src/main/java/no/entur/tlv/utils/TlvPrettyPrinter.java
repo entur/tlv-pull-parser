@@ -16,6 +16,16 @@ public class TlvPrettyPrinter {
 	/** Marks a length where the parsers stop, as it is cut off, past the end, too long, or the indefinite length form. */
 	public static final String MALFORMED_LENGTH = "[malformed length]";
 
+	/**
+	 * The number of constructed data objects which data objects are printed in. The content of a constructed data object
+	 * which is nested deeper is printed as bytes, and marked with {@value #NESTED_TOO_DEEP}, so that data, also malformed
+	 * data, cannot nest the printer until it runs out of stack. EMV and ISO/IEC 7816-4 nest a few levels.
+	 */
+	public static final int MAXIMUM_DEPTH = 32;
+
+	/** Marks a constructed data object whose content is printed as bytes, as it is nested too deep, see {@link #MAXIMUM_DEPTH}. */
+	public static final String NESTED_TOO_DEEP = "[nested too deep]";
+
 	public static Builder newBuilder() {
 		return new Builder();
 	}
@@ -165,7 +175,11 @@ public class TlvPrettyPrinter {
 	 * <li>into the content of a constructed data object of indefinite length (which ISO/IEC 7816-4 does not use), up to its
 	 * end-of-contents (00 00)</li>
 	 * </ul>
-	 * A tag, or a length, which is cut off at the end is printed as far as it is there.
+	 * A tag, or a length, which is cut off at the end is printed as far as it is there. A value printer (see
+	 * {@linkplain Builder#withPrettyPrinter(int, TagValuePrettyPrinter)}) is not given content whose length is malformed.
+	 * <p>
+	 * The content of a constructed data object nested more than {@value #MAXIMUM_DEPTH} deep is printed as bytes, marked
+	 * with {@value #NESTED_TOO_DEEP}.
 	 *
 	 * @param buffer        the data
 	 * @param offset        the start of the data in the buffer
@@ -176,16 +190,17 @@ public class TlvPrettyPrinter {
 	 */
 
 	public void tlv(byte[] buffer, int offset, int limit, StringBuilder stringBuilder, int level, int indent) {
-		tlv(buffer, offset, limit, stringBuilder, level, indent, false);
+		tlv(buffer, offset, limit, stringBuilder, level, indent, false, 0);
 	}
 
 	/**
 	 * @param endOfContents whether the data is the content of a data object of indefinite length, which ends at
 	 *                      end-of-contents (00 00)
+	 * @param depth         the number of constructed data objects which the data is in
 	 * @return the offset after the data: the limit, or after the end-of-contents
 	 */
 
-	private int tlv(byte[] buffer, int offset, int limit, StringBuilder stringBuilder, int level, int indent, boolean endOfContents) {
+	private int tlv(byte[] buffer, int offset, int limit, StringBuilder stringBuilder, int level, int indent, boolean endOfContents, int depth) {
 		while(offset < limit) {
 			if(endOfContents && offset + 1 < limit && buffer[offset] == 0x00 && buffer[offset + 1] == 0x00) {
 				return offset + 2;
@@ -309,11 +324,16 @@ public class TlvPrettyPrinter {
 				marker(stringBuilder, MALFORMED_LENGTH);
 			}
 
-			if(indefiniteLength && constructed) {
+			// the content of a constructed data object is printed as data objects, unless they would be nested too deep
+			boolean nested = constructed && depth < MAXIMUM_DEPTH;
+
+			if(indefiniteLength && nested) {
 				stringBuilder.append('\n');
-				offset = tlv(buffer, payloadOffset, limit, stringBuilder, level + tagLength + 1, indent, true);
+				offset = tlv(buffer, payloadOffset, limit, stringBuilder, level + tagLength + 1, indent, true, depth + 1);
 				continue;
 			}
+			// if nested too deep, the end-of-contents of a data object of indefinite length is not looked for, so its content
+			// is the rest of the level
 
 			offset = payloadEnd;
 			int contentLength = payloadEnd - payloadOffset;
@@ -321,12 +341,18 @@ public class TlvPrettyPrinter {
 			if(isTagLength(tag)) {
 				stringBuilder.append('\n');
 				tl(buffer, payloadOffset, payloadEnd, stringBuilder, level + tagLength + 1, indent);
-			} else if(constructed) {
+			} else if(nested) {
 				stringBuilder.append('\n');
-				tlv(buffer, payloadOffset, payloadEnd, stringBuilder, level + tagLength + 1, indent, false);
+				tlv(buffer, payloadOffset, payloadEnd, stringBuilder, level + tagLength + 1, indent, false, depth + 1);
 			} else {
+				// the content is printed as bytes: of a primitive data object, or of a constructed one nested too deep
+				boolean tooDeep = constructed;
+				if(tooDeep) {
+					marker(stringBuilder, NESTED_TOO_DEEP);
+				}
+
 				boolean certificate = isCertificateData(tag);
-				
+
 				int insets = level + tagLength + 1;
 				stringBuilder.append('\n');
 				for(int i = 0; i < indent; i++) {
@@ -336,7 +362,7 @@ public class TlvPrettyPrinter {
 					stringBuilder.append(' ');
 				}
 
-				if(strings.contains(key)) {
+				if(!tooDeep && strings.contains(key)) {
 					stringBuilder.append(new String(buffer, payloadOffset, contentLength, StandardCharsets.UTF_8));
 					stringBuilder.append(' ');
 				} else {
@@ -347,10 +373,11 @@ public class TlvPrettyPrinter {
 						}
 					}
 				}
-				
+
 				stringBuilder.append('\n');
-				
-				if(tagValuePrettyPrinter != null) {
+
+				// not with content which is cut off, or which is the rest of the level, which a value printer does not expect
+				if(tagValuePrettyPrinter != null && !malformedLength && !tooDeep) {
 					tagValuePrettyPrinter.append(buffer, payloadOffset, contentLength, stringBuilder, indent + insets * 3);
 					stringBuilder.append('\n');
 				}
