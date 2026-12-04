@@ -35,6 +35,10 @@ public class TagLengthPullParser {
 	 *
 	 * The value -1 is also returned if the data is malformed, see {@link #isMalformed()}: the parser then stops, so this and
 	 * all later calls return -1, also if more data follows. That includes a tag longer than 4 bytes (it does not fit in an int).
+	 * <br><br>
+	 * Compare with -1, not with 0: the tag is its bytes without b8 (more bytes follow) of the bytes after the first, so a tag
+	 * of 4 bytes whose first byte is 80 or more is negative, like DF 81 82 03 (0xDF010203). No tag is -1, as b8 of the
+	 * bytes after the first is always 0 in the int.
 	 *
 	 * @return next tag, or -1
 	 */

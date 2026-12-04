@@ -40,6 +40,17 @@ public class LongTagTest {
 	}
 
 	@Test
+	public void testTagLengthValueWithFourByteTagWithTheMostBitsSetIsNotMinusOne() {
+		// FF FF FF 7F, the largest 4 byte tag: negative, but not -1, so the data objects after it are returned too
+		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("FFFFFF7F" + "01AA" + "5A0101"));
+
+		assertEquals(0xFF7F7F7F, parser.nextTag());
+		assertArrayEquals(new byte[] {(byte) 0xAA}, parser.getPayload());
+		assertEquals(0x5A, parser.nextTag());
+		assertEquals(-1, parser.nextTag());
+	}
+
+	@Test
 	public void testTagLengthValueWithFourByteTagWithSmallestFirstByte() {
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("1FDF8203" + "01AA" + "5A0101"));
 
@@ -170,6 +181,18 @@ public class LongTagTest {
 		// the sign bit of the int is set
 		assertEquals(0xDF010203, parser.nextTag());
 		assertEquals(1, parser.getLength());
+		assertEquals(-1, parser.nextTag());
+	}
+
+	@Test
+	public void testTagLengthWithFourByteTagWithTheMostBitsSetIsNotMinusOne() {
+		// FF FF FF 7F, the largest 4 byte tag: negative, but not -1, so the pairs after it are returned too
+		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("FFFFFF7F" + "01" + "5A02"));
+
+		assertEquals(0xFF7F7F7F, parser.nextTag());
+		assertEquals(1, parser.getLength());
+		assertEquals(0x5A, parser.nextTag());
+		assertEquals(2, parser.getLength());
 		assertEquals(-1, parser.nextTag());
 	}
 
