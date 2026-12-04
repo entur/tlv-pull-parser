@@ -9,7 +9,7 @@ import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
 
 /**
- * The tag is returned as an int (without the 'more bytes follow' bits of the subsequent bytes), so it can hold at most 4 bytes.
+ * The tag is returned as an int (its bytes as they are in the data), so it can hold at most 4 bytes.
  * A longer tag is malformed: the parser returns -1 and stops, so data objects after the tag (at the same level) are not returned.
  */
 
@@ -24,7 +24,7 @@ public class LongTagTest {
 	public void testTagLengthValueWithThreeByteTag() {
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("9F8101" + "01AA"));
 
-		assertEquals(0x9F0101, parser.nextTag());
+		assertEquals(0x9F8101, parser.nextTag());
 		assertArrayEquals(new byte[] {(byte) 0xAA}, parser.getPayload());
 		assertEquals(-1, parser.nextTag());
 	}
@@ -34,8 +34,19 @@ public class LongTagTest {
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("DF818203" + "01AA"));
 
 		// the sign bit of the int is set
-		assertEquals(0xDF010203, parser.nextTag());
+		assertEquals(0xDF818203, parser.nextTag());
 		assertArrayEquals(new byte[] {(byte) 0xAA}, parser.getPayload());
+		assertEquals(-1, parser.nextTag());
+	}
+
+	@Test
+	public void testTagLengthValueWithFourByteTagWithTheMostBitsSetIsNotMinusOne() {
+		// FF FF FF 7F, the largest 4 byte tag: negative, but not -1, so the data objects after it are returned too
+		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("FFFFFF7F" + "01AA" + "5A0101"));
+
+		assertEquals(0xFFFFFF7F, parser.nextTag());
+		assertArrayEquals(new byte[] {(byte) 0xAA}, parser.getPayload());
+		assertEquals(0x5A, parser.nextTag());
 		assertEquals(-1, parser.nextTag());
 	}
 
@@ -43,7 +54,7 @@ public class LongTagTest {
 	public void testTagLengthValueWithFourByteTagWithSmallestFirstByte() {
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("1FDF8203" + "01AA" + "5A0101"));
 
-		assertEquals(0x1F5F0203, parser.nextTag());
+		assertEquals(0x1FDF8203, parser.nextTag());
 		assertArrayEquals(new byte[] {(byte) 0xAA}, parser.getPayload());
 		assertEquals(0x5A, parser.nextTag());
 		assertEquals(-1, parser.nextTag());
@@ -51,7 +62,7 @@ public class LongTagTest {
 
 	@Test
 	public void testTagLengthValueWithFiveByteTagIsMalformed() {
-		// the first byte was shifted out, so this was returned as tag 0x5F020304, as the 4 byte tag 5F 82 83 04
+		// the first byte would be shifted out of the int, so this would be returned as the 4 byte tag DF 82 83 04
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex(FIVE_BYTE_TAG + "01AA" + "5A0101"));
 
 		assertEquals(-1, parser.nextTag());
@@ -145,7 +156,7 @@ public class LongTagTest {
 	@Test
 	public void testTagLengthValueWithFourOrMoreFFBytesIsMalformed() {
 		// FF is a valid first tag byte, and as a subsequent tag byte it says that more tag bytes follow.
-		// So FF FF FF FF 5A is a 5 byte tag. It was returned as tag 0x7F7F7F5A, followed by tag 57.
+		// So FF FF FF FF 5A is a 5 byte tag, which would be returned as tag 0xFFFFFF5A, followed by tag 57.
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("FFFFFFFF" + "5A01AA" + "5701AA"));
 
 		assertEquals(-1, parser.nextTag());
@@ -158,7 +169,7 @@ public class LongTagTest {
 	public void testTagLengthWithThreeByteTag() {
 		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("9F8101" + "01"));
 
-		assertEquals(0x9F0101, parser.nextTag());
+		assertEquals(0x9F8101, parser.nextTag());
 		assertEquals(1, parser.getLength());
 		assertEquals(-1, parser.nextTag());
 	}
@@ -168,8 +179,20 @@ public class LongTagTest {
 		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("DF818203" + "01"));
 
 		// the sign bit of the int is set
-		assertEquals(0xDF010203, parser.nextTag());
+		assertEquals(0xDF818203, parser.nextTag());
 		assertEquals(1, parser.getLength());
+		assertEquals(-1, parser.nextTag());
+	}
+
+	@Test
+	public void testTagLengthWithFourByteTagWithTheMostBitsSetIsNotMinusOne() {
+		// FF FF FF 7F, the largest 4 byte tag: negative, but not -1, so the pairs after it are returned too
+		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("FFFFFF7F" + "01" + "5A02"));
+
+		assertEquals(0xFFFFFF7F, parser.nextTag());
+		assertEquals(1, parser.getLength());
+		assertEquals(0x5A, parser.nextTag());
+		assertEquals(2, parser.getLength());
 		assertEquals(-1, parser.nextTag());
 	}
 
@@ -177,7 +200,7 @@ public class LongTagTest {
 	public void testTagLengthWithFourByteTagWithSmallestFirstByte() {
 		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("1FDF8203" + "01" + "5A02"));
 
-		assertEquals(0x1F5F0203, parser.nextTag());
+		assertEquals(0x1FDF8203, parser.nextTag());
 		assertEquals(1, parser.getLength());
 		assertEquals(0x5A, parser.nextTag());
 		assertEquals(2, parser.getLength());
@@ -254,7 +277,7 @@ public class LongTagTest {
 
 	@Test
 	public void testTagLengthWithFourOrMoreFFBytesIsMalformed() {
-		// as a 5 byte tag; was returned as tag 0x7F7F7F5A, followed by tag 57
+		// as a 5 byte tag, which would be returned as tag 0xFFFFFF5A, followed by tag 57
 		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("FFFFFFFF" + "5A01" + "5701"));
 
 		assertEquals(-1, parser.nextTag());

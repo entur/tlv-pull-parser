@@ -11,7 +11,7 @@ import java.io.OutputStream;
  * The parser can be reused by updating the buffer / offset / length.
  */
 
-public class LenientTlvPullParser {
+public class LenientTlvPullParser extends AbstractTagPullParser {
 
 	public static LenientTlvPullParser newInstance() {
 		return new LenientTlvPullParser();
@@ -40,16 +40,9 @@ public class LenientTlvPullParser {
 		return root;
 	}
 
-	private static final byte[] EMPTY = new byte[0];
-
-	// empty until a buffer is set
-	private byte[] buffer = EMPTY;
-	private int offset;
-	private int limit;
-	
 	private int payloadOffset;
 	private int payloadLength;
-	
+
 	private LenientTlvPullParser tlvPayloadParser;
 	private TagLengthPullParser tagLengthPayloadParser;
 	
@@ -65,80 +58,30 @@ public class LenientTlvPullParser {
 	}
 
 	/**
-	 * Get the next tag, or -1 if not more tags available. After -1, the payload is empty.
-	 *
-	 * The value -1 is also returned if the data is malformed. If the tag is longer than 4 bytes (it does not fit in an int),
-	 * the parser stops: this and all later calls return -1, also if more data follows.
-	 *
-	 * @return next tag, or -1
+	 * {@inheritDoc}
+	 * <br><br>
+	 * After -1, the payload is empty.
 	 */
 
+	@Override
 	public int nextTag() {
 		// no payload until a tag has been read
 		this.payloadOffset = offset;
 		this.payloadLength = 0;
 
-		if(offset >= limit) {
+		int tag = readTag();
+		if(tag == -1) {
 			return -1;
 		}
-		
-		int tag = -1;
-		int b;
-		do {
-			b = buffer[offset];
-			offset++;
-			if(offset >= limit) {
-				return -1;
-			}
-		} while(b == 0x00); // padding; FF is not padding, it is a valid first tag byte in EMV
 
-		switch (b & 0x1F) {
-		case 0x1F:
-			tag = (b & 0xFF); /* We store the first byte including LHS nibble */
-			b = buffer[offset];
-			offset++;
-			if(offset >= limit) {
-				// not enough bytes for payload length
-
-				return -1;
-			}
-			while ((b & 0x80) == 0x80) {
-				if((tag >>> 16) != 0) {
-					// tag of more than 4 bytes, which does not fit in an int
-					offset = limit;
-					return -1;
-				}
-				tag <<= 8;
-				tag |= (b & 0x7F);
-				b = buffer[offset];
-				offset++;
-				if(offset >= limit) {
-					// not enough bytes for payload length
-
-					return -1;
-				}
-			}
-			tag <<= 8;
-			tag |= (b & 0x7F);
-			/*
-			 * Byte with MSB set is last byte of
-			 * tag...
-			 */
-			break;
-		default:
-			tag = (b & 0xFF);
-			break;
-		}
-		
 		int payloadLength;
 
-		b = buffer[offset];
+		int b = buffer[offset];
 		offset++;
 
 		if((b & 0xFF) == 0x80) {
 			// indefinite length, which ISO/IEC 7816-4 does not use
-			offset = limit;
-			return -1;
+			return malformed();
 		}
 
 		if ((b & 0x80) == 0x00) {
@@ -149,10 +92,9 @@ public class LenientTlvPullParser {
 			int count = b & 0x7F;
 			if(count > 4 || count > limit - offset) {
 				// length does not fit in an int, or not enough bytes for count
-				offset = limit;
-				return -1;
+				return malformed();
 			}
-			
+
 			payloadLength = 0;
 			for (int i = 0; i < count; i++) {
 				b = buffer[offset];
@@ -162,18 +104,17 @@ public class LenientTlvPullParser {
 				payloadLength += b & 0xFF;
 			}
 		}
-		
+
 		if(payloadLength < 0 || payloadLength > limit - offset) {
 			// length does not fit in an int, or not enough bytes for payload
-			offset = limit;
-			return -1;
+			return malformed();
 		}
 
 		this.payloadOffset = offset;
 		this.payloadLength = payloadLength;
-		
+
 		offset += payloadLength;
-		
+
 		return tag;
 	}
 
@@ -205,23 +146,21 @@ public class LenientTlvPullParser {
 		return payloadLength;
 	}
 
-	public byte[] getBuffer() {
-		return buffer;
-	}
-
 	public LenientTlvPullParser parseTagLengthValuePayload() {
 		if(tlvPayloadParser == null) {
 			tlvPayloadParser = new LenientTlvPullParser(buffer, getBufferPayloadOffset(), payloadLength);
+			tlvPayloadParser.setPaddingFF(paddingFF);
 		} else {
 			tlvPayloadParser.setBufferOffsetLength(getBufferPayloadOffset(), payloadLength);
 		}
-		
+
 		return tlvPayloadParser;
 	}
-	
+
 	public TagLengthPullParser parseTagLengthPayload() {
 		if(tagLengthPayloadParser == null) {
 			tagLengthPayloadParser = new TagLengthPullParser(buffer, getBufferPayloadOffset(), payloadLength);
+			tagLengthPayloadParser.setPaddingFF(paddingFF);
 		} else {
 			tagLengthPayloadParser.setPayloadOffsetLength(getBufferPayloadOffset(), payloadLength);
 		}
@@ -264,6 +203,26 @@ public class LenientTlvPullParser {
 		// no payload until a tag has been read
 		this.payloadOffset = offset;
 		this.payloadLength = 0;
+
+		this.malformed = false;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 * <br><br>
+	 * The setting applies to the child parsers too.
+	 */
+
+	@Override
+	public void setPaddingFF(boolean paddingFF) {
+		super.setPaddingFF(paddingFF);
+
+		if(tlvPayloadParser != null) {
+			tlvPayloadParser.setPaddingFF(paddingFF);
+		}
+		if(tagLengthPayloadParser != null) {
+			tagLengthPayloadParser.setPaddingFF(paddingFF);
+		}
 	}
 
 	public boolean skipTo(int targetTag) {
@@ -320,7 +279,9 @@ public class LenientTlvPullParser {
 
 	protected void preparePayloadParsers() {
 		tlvPayloadParser = new LenientTlvPullParser();
+		tlvPayloadParser.setPaddingFF(paddingFF);
 		tagLengthPayloadParser = new TagLengthPullParser();
+		tagLengthPayloadParser.setPaddingFF(paddingFF);
 	}
 
 }

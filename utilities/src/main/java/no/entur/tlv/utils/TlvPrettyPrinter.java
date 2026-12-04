@@ -10,6 +10,12 @@ import java.util.Set;
 
 public class TlvPrettyPrinter {
 
+	/** Marks a tag where the parsers stop, as it is cut off or longer than 4 bytes. */
+	public static final String MALFORMED_TAG = "[malformed tag]";
+
+	/** Marks a length where the parsers stop, as it is cut off, past the end, too long, or the indefinite length form. */
+	public static final String MALFORMED_LENGTH = "[malformed length]";
+
 	public static Builder newBuilder() {
 		return new Builder();
 	}
@@ -24,6 +30,23 @@ public class TlvPrettyPrinter {
 
 		private Map<ByteArrayKey, String> tags = new HashMap<>();
 		private Set<ByteArrayKey> strings = new HashSet<>();
+
+		private boolean paddingFF;
+
+		/**
+		 * Set whether 'FF' bytes before, between and after data objects are padding, like '00' bytes. ISO/IEC 7816-4
+		 * (section 5.2.2) allows both as padding, and 'FF' is not a valid first byte of a tag there. EMV allows only '00'
+		 * (Book 3, Annex B), and has tags which start with 'FF' (like FF60 and FF8105), so by default 'FF' is the first
+		 * byte of a tag.
+		 *
+		 * @param paddingFF true if 'FF' is padding (ISO/IEC 7816-4), false if it is the first byte of a tag (EMV)
+		 * @return this builder
+		 */
+
+		public Builder withPaddingFF(boolean paddingFF) {
+			this.paddingFF = paddingFF;
+			return this;
+		}
 
 		public Builder withTags(Map<ByteArrayKey, String> tags) {
 			this.tags.putAll(tags);
@@ -68,20 +91,38 @@ public class TlvPrettyPrinter {
 		}
 
 		public TlvPrettyPrinter build() {
-			return new TlvPrettyPrinter(strings, tags, prettyPrinters);
+			return new TlvPrettyPrinter(strings, tags, prettyPrinters, paddingFF);
 		}
 
 	}
 
-	
+
 	private final Map<ByteArrayKey, String> tags;
 	private final Set<ByteArrayKey> strings;
 	private final Map<ByteArrayKey, TagValuePrettyPrinter> values;
-	
+
+	// whether FF is padding (ISO/IEC 7816-4), rather than the first byte of a tag (EMV)
+	private final boolean paddingFF;
+
 	public TlvPrettyPrinter(Set<ByteArrayKey> strings, Map<ByteArrayKey, String> tags, Map<ByteArrayKey, TagValuePrettyPrinter> values) {
+		this(strings, tags, values, false);
+	}
+
+	/**
+	 * Create a pretty printer, see also {@link #newBuilder()}.
+	 *
+	 * @param strings   the tags whose values are printed as UTF-8 strings
+	 * @param tags      the descriptions of the tags
+	 * @param values    the pretty printers of the values of tags
+	 * @param paddingFF true if 'FF' is padding (ISO/IEC 7816-4), false if it is the first byte of a tag (EMV), see
+	 *                  {@link Builder#withPaddingFF(boolean)}
+	 */
+
+	public TlvPrettyPrinter(Set<ByteArrayKey> strings, Map<ByteArrayKey, String> tags, Map<ByteArrayKey, TagValuePrettyPrinter> values, boolean paddingFF) {
 		this.tags = tags;
 		this.strings = strings;
 		this.values = values;
+		this.paddingFF = paddingFF;
 	}
 
 	public String responseAPDU(byte[] buffer) {
@@ -112,57 +153,86 @@ public class TlvPrettyPrinter {
 		return stringBuilder;
 	}
 
+	/**
+	 * Print TLV data, also what the parsers do not return as it is malformed (see
+	 * {@linkplain no.entur.tlv.parser.LenientTlvPullParser#isMalformed()}): it is printed as far as it can be read, and
+	 * where the parsers stop, it is marked with {@value #MALFORMED_TAG} or {@value #MALFORMED_LENGTH}. The parsers stop at
+	 * the first such data object in each level; the printer goes on:
+	 * <ul>
+	 * <li>after a tag of more than 4 bytes</li>
+	 * <li>after a length of more than 4 bytes, if its value fits in an int</li>
+	 * <li>into the content of a data object whose length is past the end of its level, up to that end</li>
+	 * <li>into the content of a constructed data object of indefinite length (which ISO/IEC 7816-4 does not use), up to its
+	 * end-of-contents (00 00)</li>
+	 * </ul>
+	 * A tag, or a length, which is cut off at the end is printed as far as it is there.
+	 *
+	 * @param buffer        the data
+	 * @param offset        the start of the data in the buffer
+	 * @param limit         the end of the data in the buffer
+	 * @param stringBuilder to print to
+	 * @param level         the level of the data
+	 * @param indent        the number of spaces before each line
+	 */
+
 	public void tlv(byte[] buffer, int offset, int limit, StringBuilder stringBuilder, int level, int indent) {
+		tlv(buffer, offset, limit, stringBuilder, level, indent, false);
+	}
+
+	/**
+	 * @param endOfContents whether the data is the content of a data object of indefinite length, which ends at
+	 *                      end-of-contents (00 00)
+	 * @return the offset after the data: the limit, or after the end-of-contents
+	 */
+
+	private int tlv(byte[] buffer, int offset, int limit, StringBuilder stringBuilder, int level, int indent, boolean endOfContents) {
 		while(offset < limit) {
-			int tag;
-			int b;
-			do {
-				b = buffer[offset];
+			if(endOfContents && offset + 1 < limit && buffer[offset] == 0x00 && buffer[offset + 1] == 0x00) {
+				return offset + 2;
+			}
+			if(isPadding(buffer[offset])) {
 				offset++;
-				if(offset >= limit) {
-					return;
-				}
-			} while(b == 0x00); // padding; FF is not padding, it is a valid first tag byte in EMV
+				continue;
+			}
 
 			// after any padding
-			int tagStartOffset = offset - 1;
+			int tagStartOffset = offset;
+
+			int b = buffer[offset];
+			offset++;
 
 			boolean constructed = (b & 0x20) != 0;
 
-			switch (b & 0x1F) {
-			case 0x1F:
-				tag = (b & 0xFF); /* We store the first byte including LHS nibble */
-				b = buffer[offset];
-				offset++;
-				if(offset >= limit) {
-					// not enough bytes for payload length
-
-					return;
-				}
-				while ((b & 0x80) == 0x80) {
-					tag <<= 8;
-					tag |= (b & 0x7F);
+			int tag = (b & 0xFF); /* We store the first byte including LHS nibble */
+			if((b & 0x1F) == 0x1F) {
+				// subsequent tag bytes; the last one has b8 = 0
+				do {
+					if(offset >= limit) {
+						// cut off
+						malformed(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
+						return limit;
+					}
 					b = buffer[offset];
 					offset++;
-					if(offset >= limit) {
-						// not enough bytes for payload length
-
-						return;
-					}
-				}
-				tag <<= 8;
-				tag |= (b & 0x7F);
-				/*
-				 * Byte with MSB set is last byte of
-				 * tag...
-				 */
-				break;
-			default:
-				tag = (b & 0xFF);
-				break;
+					// the bytes as they are, as the parsers return the tag
+					tag = (tag << 8) | (b & 0xFF);
+				} while((b & 0x80) != 0);
 			}
 
 			int tagLength = offset - tagStartOffset;
+
+			// a tag of more than 4 bytes, which the parsers do not return, as it does not fit in an int
+			boolean longTag = tagLength > 4;
+			if(longTag) {
+				// none of the tags which are printed in another way
+				tag = -1;
+			}
+
+			if(offset >= limit) {
+				// not enough bytes for payload length
+				malformed(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
+				return limit;
+			}
 
 			for(int i = 0; i < indent; i++) {
 				stringBuilder.append(' ');
@@ -187,55 +257,73 @@ public class TlvPrettyPrinter {
 			
 			TagValuePrettyPrinter tagValuePrettyPrinter = values.get(key);
 
-			int payloadLength;
-
 			b = buffer[offset];
 			offset++;
 
-			if((b & 0xFF) == 0x80) {
-				// indefinite length, which ISO/IEC 7816-4 does not use; this level ends here
-				stringBuilder.append('\n');
-				return;
-			}
+			boolean malformedLength = false;
+			boolean indefiniteLength = false;
+			long payloadLength = 0;
 
-			if ((b & 0x80) == 0x00) {
+			if((b & 0xFF) == 0x80) {
+				// indefinite length, which ISO/IEC 7816-4 does not use
+				indefiniteLength = true;
+				malformedLength = true;
+			} else if ((b & 0x80) == 0x00) {
 				/* short form */
 				payloadLength = b;
 			} else {
 				/* long form */
 				int count = b & 0x7F;
-				if(count > 4 || count > limit - offset) {
-					// length does not fit in an int, or not enough bytes for count
-					malformedLength(stringBuilder);
-					return;
+				if(count > limit - offset) {
+					// not enough bytes for count
+					marker(stringBuilder, longTag ? MALFORMED_TAG : MALFORMED_LENGTH);
+					stringBuilder.append('\n');
+					return limit;
 				}
 
-				payloadLength = 0;
 				for (int i = 0; i < count; i++) {
-					b = buffer[offset];
+					if(payloadLength <= Integer.MAX_VALUE) {
+						payloadLength = (payloadLength << 8) | (buffer[offset] & 0xFF);
+					}
 					offset++;
-
-					payloadLength <<= 8;
-					payloadLength += b & 0xFF;
 				}
-			}
-
-			if(payloadLength < 0 || payloadLength > limit - offset) {
-				// length does not fit in an int, or not enough bytes for payload
-				malformedLength(stringBuilder);
-				return;
+				// at most 4 length bytes, as in the parsers
+				malformedLength = count > 4;
 			}
 
 			int payloadOffset = offset;
+			int payloadEnd;
+			if(indefiniteLength) {
+				payloadEnd = limit;
+			} else if(payloadLength > limit - offset) {
+				// past the end of the level, also if it does not fit in an int: the content is the rest of the level
+				malformedLength = true;
+				payloadEnd = limit;
+			} else {
+				payloadEnd = offset + (int)payloadLength;
+			}
 
-			offset += payloadLength;
+			if(longTag) {
+				marker(stringBuilder, MALFORMED_TAG);
+			} else if(malformedLength) {
+				marker(stringBuilder, MALFORMED_LENGTH);
+			}
 
-			 if(isTagLength(tag)) {
+			if(indefiniteLength && constructed) {
 				stringBuilder.append('\n');
-				tl(buffer, payloadOffset, payloadOffset + payloadLength, stringBuilder, level + tagLength + 1, indent);			
-			 } else if(constructed) {
+				offset = tlv(buffer, payloadOffset, limit, stringBuilder, level + tagLength + 1, indent, true);
+				continue;
+			}
+
+			offset = payloadEnd;
+			int contentLength = payloadEnd - payloadOffset;
+
+			if(isTagLength(tag)) {
 				stringBuilder.append('\n');
-				tlv(buffer, payloadOffset, payloadOffset + payloadLength, stringBuilder, level + tagLength + 1, indent);
+				tl(buffer, payloadOffset, payloadEnd, stringBuilder, level + tagLength + 1, indent);
+			} else if(constructed) {
+				stringBuilder.append('\n');
+				tlv(buffer, payloadOffset, payloadEnd, stringBuilder, level + tagLength + 1, indent, false);
 			} else {
 				boolean certificate = isCertificateData(tag);
 				
@@ -249,10 +337,10 @@ public class TlvPrettyPrinter {
 				}
 
 				if(strings.contains(key)) {
-					stringBuilder.append(new String(buffer, payloadOffset, payloadLength, StandardCharsets.UTF_8));
+					stringBuilder.append(new String(buffer, payloadOffset, contentLength, StandardCharsets.UTF_8));
 					stringBuilder.append(' ');
 				} else {
-					for(int i = payloadOffset; i < payloadOffset + payloadLength; i++) {
+					for(int i = payloadOffset; i < payloadEnd; i++) {
 						stringBuilder.append(String.format("%02X", buffer[i]));
 						if(!certificate) {
 							stringBuilder.append(' ');
@@ -263,12 +351,12 @@ public class TlvPrettyPrinter {
 				stringBuilder.append('\n');
 				
 				if(tagValuePrettyPrinter != null) {
-					tagValuePrettyPrinter.append(buffer, payloadOffset, payloadLength, stringBuilder, indent + insets * 3);
+					tagValuePrettyPrinter.append(buffer, payloadOffset, contentLength, stringBuilder, indent + insets * 3);
 					stringBuilder.append('\n');
 				}
-				
 			}
 		}
+		return limit;
 	}
 
 	private boolean isTagLength(int tag) {
@@ -298,57 +386,58 @@ public class TlvPrettyPrinter {
 		return false;
 	}
 
+	/**
+	 * Print a tag-length list, also what the parsers do not return as it is malformed (see
+	 * {@linkplain no.entur.tlv.parser.TagLengthPullParser#isMalformed()}): it is printed as far as it can be read, and
+	 * where the parsers stop, it is marked with {@value #MALFORMED_TAG} or {@value #MALFORMED_LENGTH}. The parsers stop at
+	 * the first such pair; the printer goes on after a tag of more than 4 bytes, and after a length of more than 4 bytes
+	 * or which does not fit in an int. A tag, or a length, which is cut off at the end is printed as far as it is there.
+	 *
+	 * @param buffer        the data
+	 * @param offset        the start of the data in the buffer
+	 * @param limit         the end of the data in the buffer
+	 * @param stringBuilder to print to
+	 * @param level         the level of the data
+	 * @param indent        the number of spaces before each line
+	 */
+
 	public void tl(byte[] buffer, int offset, int limit, StringBuilder stringBuilder, int level, int indent) {
 		while(offset < limit) {
-			int tag;
-			int b;
-			do {
-				b = buffer[offset];
+			if(isPadding(buffer[offset])) {
 				offset++;
-				if(offset >= limit) {
-					return;
-				}
-			} while(b == 0x00); // padding; FF is not padding, it is a valid first tag byte in EMV
+				continue;
+			}
 
 			// after any padding
-			int tagStartOffset = offset - 1;
+			int tagStartOffset = offset;
 
-			boolean constructed = (b & 0x20) != 0;
+			int b = buffer[offset];
+			offset++;
 
-			switch (b & 0x1F) {
-			case 0x1F:
-				tag = (b & 0xFF); /* We store the first byte including LHS nibble */
-				b = buffer[offset];
-				offset++;
-				if(offset >= limit) {
-					// not enough bytes for payload length
-
-					return;
-				}
-				while ((b & 0x80) == 0x80) {
-					tag <<= 8;
-					tag |= (b & 0x7F);
-					b = buffer[offset];
-					offset++;
+			if((b & 0x1F) == 0x1F) {
+				// subsequent tag bytes; the last one has b8 = 0
+				do {
 					if(offset >= limit) {
-						// not enough bytes for payload length
-
+						// cut off
+						malformed(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
 						return;
 					}
-				}
-				tag <<= 8;
-				tag |= (b & 0x7F);
-				/*
-				 * Byte with MSB set is last byte of
-				 * tag...
-				 */
-				break;
-			default:
-				tag = (b & 0xFF);
-				break;
+					b = buffer[offset];
+					offset++;
+				} while((b & 0x80) != 0);
 			}
 
 			int tagLength = offset - tagStartOffset;
+
+			// a tag of more than 4 bytes, which the parsers do not return, as it does not fit in an int
+			boolean longTag = tagLength > 4;
+
+			if(offset >= limit) {
+				// not enough bytes for payload length
+				malformed(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
+				return;
+			}
+
 			for(int i = 0; i < indent; i++) {
 				stringBuilder.append(' ');
 			}
@@ -368,41 +457,37 @@ public class TlvPrettyPrinter {
 				stringBuilder.append(description);
 			}
 
-			int payloadLength;
-
 			b = buffer[offset];
 			offset++;
 
-			if((b & 0xFF) == 0x80) {
-				// a tag-length list has a one-byte length (EMV Book 3, 5.4), so this is 128 rather than the indefinite length form
-				payloadLength = 128;
-			} else
-			if ((b & 0x80) == 0x00) {
-				/* short form */
-				payloadLength = b;
-			} else {
+			boolean malformedLength = false;
+
+			// a tag-length list has a one-byte length (EMV Book 3, 5.4), so 80 is 128 rather than the indefinite length form
+			if((b & 0x80) != 0x00 && (b & 0xFF) != 0x80) {
 				/* long form */
 				int count = b & 0x7F;
-				if(count > 4 || count > limit - offset) {
-					// length does not fit in an int, or not enough bytes for count
-					malformedLength(stringBuilder);
+				if(count > limit - offset) {
+					// not enough bytes for count
+					marker(stringBuilder, longTag ? MALFORMED_TAG : MALFORMED_LENGTH);
+					stringBuilder.append('\n');
 					return;
 				}
 
-				payloadLength = 0;
+				long length = 0;
 				for (int i = 0; i < count; i++) {
-					b = buffer[offset];
+					if(length <= Integer.MAX_VALUE) {
+						length = (length << 8) | (buffer[offset] & 0xFF);
+					}
 					offset++;
-
-					payloadLength <<= 8;
-					payloadLength += b & 0xFF;
 				}
+				// at most 4 length bytes, which fit in an int, as in the parsers
+				malformedLength = count > 4 || length > Integer.MAX_VALUE;
 			}
 
-			if(payloadLength < 0) {
-				// length does not fit in an int
-				malformedLength(stringBuilder);
-				return;
+			if(longTag) {
+				marker(stringBuilder, MALFORMED_TAG);
+			} else if(malformedLength) {
+				marker(stringBuilder, MALFORMED_LENGTH);
 			}
 
 			stringBuilder.append('\n');
@@ -411,55 +496,43 @@ public class TlvPrettyPrinter {
 	
 	public void tagLengthWithExternalValue(byte[] buffer, int offset, int limit, StringBuilder stringBuilder, int level, int indent, byte[] values, int valuesOffset) {
 		while(offset < limit) {
-			int tag;
-			int b;
-			do {
-				b = buffer[offset];
+			if(isPadding(buffer[offset])) {
 				offset++;
-				if(offset >= limit) {
-					return;
-				}
-			} while(b == 0x00); // padding; FF is not padding, it is a valid first tag byte in EMV
+				continue;
+			}
 
 			// after any padding
-			int tagStartOffset = offset - 1;
+			int tagStartOffset = offset;
 
-			boolean constructed = (b & 0x20) != 0;
+			int b = buffer[offset];
+			offset++;
 
-			switch (b & 0x1F) {
-			case 0x1F:
-				tag = (b & 0xFF); /* We store the first byte including LHS nibble */
-				b = buffer[offset];
-				offset++;
-				if(offset >= limit) {
-					// not enough bytes for payload length
-
-					return;
-				}
-				while ((b & 0x80) == 0x80) {
-					tag <<= 8;
-					tag |= (b & 0x7F);
-					b = buffer[offset];
-					offset++;
+			if((b & 0x1F) == 0x1F) {
+				// subsequent tag bytes; the last one has b8 = 0
+				do {
 					if(offset >= limit) {
-						// not enough bytes for payload length
-
+						// cut off
+						malformed(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
 						return;
 					}
-				}
-				tag <<= 8;
-				tag |= (b & 0x7F);
-				/*
-				 * Byte with MSB set is last byte of
-				 * tag...
-				 */
-				break;
-			default:
-				tag = (b & 0xFF);
-				break;
+					if(offset - tagStartOffset == 4) {
+						// tag of more than 4 bytes, which the parsers do not return, as it does not fit in an int
+						malformed(buffer, tagStartOffset, -1, offset, stringBuilder, level, indent);
+						return;
+					}
+					b = buffer[offset];
+					offset++;
+				} while((b & 0x80) != 0);
 			}
 
 			int tagLength = offset - tagStartOffset;
+
+			if(offset >= limit) {
+				// not enough bytes for payload length
+				malformed(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
+				return;
+			}
+
 			for(int i = 0; i < indent; i++) {
 				stringBuilder.append(' ');
 			}
@@ -545,12 +618,56 @@ public class TlvPrettyPrinter {
 		}
 	}
 
+	// padding; FF only if so set, as it is a valid first tag byte in EMV
+	private boolean isPadding(byte b) {
+		return b == 0x00 || (paddingFF && b == (byte) 0xFF);
+	}
+
+	/**
+	 * Print a data object (or tag-length pair) whose tag is malformed, or which has no length, rather than leave it out:
+	 * the bytes of it, the description of the tag if it is complete, and that it is malformed. The parsers return no tag
+	 * for it, and are malformed.
+	 *
+	 * @param tagLength the length of the tag, or -1 if the tag is malformed: cut off, or longer than 4 bytes
+	 * @param end       the end of the bytes to print
+	 */
+
+	private void malformed(byte[] buffer, int tagStartOffset, int tagLength, int end, StringBuilder stringBuilder, int level, int indent) {
+		for(int i = 0; i < indent; i++) {
+			stringBuilder.append(' ');
+		}
+		for(int i = 0; i < level * 3; i++) {
+			stringBuilder.append(' ');
+		}
+		for(int i = tagStartOffset; i < end; i++) {
+			stringBuilder.append(String.format("%02X", buffer[i]));
+			stringBuilder.append(' ');
+		}
+		if(tagLength == -1) {
+			stringBuilder.append(MALFORMED_TAG);
+			stringBuilder.append('\n');
+			return;
+		}
+		String description = tags.get(new ByteArrayKey(buffer, tagStartOffset, tagLength));
+		if(description != null)  {
+			stringBuilder.append("-- ");
+			stringBuilder.append(description);
+		}
+		malformedLength(stringBuilder);
+	}
+
 	private static void malformedLength(StringBuilder stringBuilder) {
 		// end the line of an element which is not printed further, so that the output stays well-formed
+		marker(stringBuilder, MALFORMED_LENGTH);
+		stringBuilder.append('\n');
+	}
+
+	// mark where the parsers stop, on the line of the data object
+	private static void marker(StringBuilder stringBuilder, String marker) {
 		if(stringBuilder.length() > 0 && stringBuilder.charAt(stringBuilder.length() - 1) != ' ') {
 			stringBuilder.append(' ');
 		}
-		stringBuilder.append("[malformed length]\n");
+		stringBuilder.append(marker);
 	}
 
 }

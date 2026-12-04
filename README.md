@@ -8,7 +8,7 @@ This project hosts a TLV parser and a few utilities for working with TLV content
      * code structure mirrors TLV data structure
  * Customizable TLV pretty-printer
  
-The project has zero dependencies.
+The project has zero dependencies, and runs on Java 8 and later, including Android.
 
 # License
 [European Union Public Licence v1.2](https://eupl.eu/).
@@ -34,6 +34,19 @@ do {
   }
   // your code here
 } while(true);
+```
+
+The tag is its bytes as they are in the data, and as printed by the pretty-printer, so the tag `9F 81 01` is `0x9F8101`. 
+Compare with -1, not with 0: a tag of 4 bytes whose first byte is `80` or more is a negative int, like `0xDF818203`. 
+No tag is -1, as the last byte of a tag has b8 = 0 (no more bytes follow).
+
+The parser returns -1 both at the end of the data and at malformed data, like a payload which is cut off, and then stops. 
+Tell the two apart with
+
+```java
+if(pullParser.isMalformed()) {
+  // the data is not complete, or not TLV
+}
 ```
 
 The parser does not automatically go into child containers (i.e. like a JSON pull parser would), drill down must be done manually.  
@@ -63,6 +76,19 @@ if(rootTemplate != null) {
 
 where each call to `parseTagLengthValuePayload` returns a child `LenientTlvPullParser` which works on the same buffer, 
 but with different offsets. Consuming all child parser contents before accessing the parent parser again is not necessary. 
+
+`00` bytes before, between and after data objects are skipped as padding. ISO/IEC 7816-4 allows `FF` padding too, but EMV has 
+tags which start with `FF` (like `FF60`), so by default `FF` is the first byte of a tag. For ISO/IEC 7816-4 data, skip `FF` too with
+
+```java
+pullParser.setPaddingFF(true);
+```
+
+which applies to the child parsers too. The pretty-printer has the same setting: `TlvPrettyPrinter.newBuilder().withPaddingFF(true)`.
+
+The pretty-printer also prints data which the parsers do not return, as it is malformed, as far as it can be read, and marks 
+where the parsers stop with `[malformed tag]` or `[malformed length]`. For example, it goes on after a tag of more than 4 bytes, 
+and prints the content of a constructed data object of indefinite length up to its end-of-contents.
 
 # Release
 Release version is determined from the latest release tag. Add `[major|minor|patch]` to the commit message to control version increment. 

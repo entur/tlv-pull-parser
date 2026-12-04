@@ -44,7 +44,8 @@ public class TlvPrettyPrinterEmvCardResponsesTest {
 
 			String message = file.getFileName() + " response " + index++;
 			assertFalse(prettyPrinted.isEmpty(), message);
-			assertFalse(prettyPrinted.contains("[malformed length]"), message);
+			assertFalse(prettyPrinted.contains(TlvPrettyPrinter.MALFORMED_TAG), message);
+			assertFalse(prettyPrinted.contains(TlvPrettyPrinter.MALFORMED_LENGTH), message);
 		}
 	}
 

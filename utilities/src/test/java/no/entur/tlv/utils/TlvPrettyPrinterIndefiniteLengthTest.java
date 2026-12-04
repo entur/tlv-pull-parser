@@ -8,7 +8,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The indefinite length form (length byte '80', with the content terminated by '00 00') is not used by ISO/IEC 7816-4.
- * In a tag-length list (DOL) the length is a single byte, so there '80' is the length 128.
+ * It is marked as malformed, as the parsers stop there, and the content of a constructed data object is printed up to its
+ * end-of-contents ('00 00'). In a tag-length list (DOL) the length is a single byte, so there '80' is the length 128.
  */
 
 public class TlvPrettyPrinterIndefiniteLengthTest {
@@ -23,11 +24,13 @@ public class TlvPrettyPrinterIndefiniteLengthTest {
 		// 5A 01 01, then 30 with indefinite length, containing 02 01 05
 		String prettyPrinted = PRETTY_PRINTER.tlv(HexFormat.of().parseHex("5A0101" + "3080" + "020105" + "0000")).toString();
 
-		// the content was printed as the elements following tag 30
+		// marked where the parsers stop, and the content of 30 printed up to its end-of-contents
 		assertEquals(
 				"5A 01 \n" +
 				"      01 \n" +
-				"30 80 \n",
+				"30 80 [malformed length]\n" +
+				"      02 01 \n" +
+				"            05 \n",
 				prettyPrinted);
 	}
 
@@ -36,10 +39,12 @@ public class TlvPrettyPrinterIndefiniteLengthTest {
 		// 70 07 containing 30 with indefinite length, followed by 5A 01 01
 		String prettyPrinted = PRETTY_PRINTER.tlv(HexFormat.of().parseHex("7007" + "3080" + "020105" + "0000" + "5A0101")).toString();
 
-		// the content of 70 ends at 30, and printing continues after 70
+		// the content of 30 ends at its end-of-contents, and printing continues after 70
 		assertEquals(
 				"70 07 \n" +
-				"      30 80 \n" +
+				"      30 80 [malformed length]\n" +
+				"            02 01 \n" +
+				"                  05 \n" +
 				"5A 01 \n" +
 				"      01 \n",
 				prettyPrinted);

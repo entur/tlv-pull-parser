@@ -133,7 +133,7 @@ public class PaddingTest {
 		// EMV Data Record
 		LenientTlvPullParser parser = new LenientTlvPullParser(hex("FF8105" + "03" + "5A01AA"));
 
-		assertEquals(0xFF0105, parser.nextTag());
+		assertEquals(0xFF8105, parser.nextTag());
 		assertArrayEquals(hex("5A01AA"), parser.getPayload());
 
 		LenientTlvPullParser child = parser.parseTagLengthValuePayload();
@@ -149,7 +149,7 @@ public class PaddingTest {
 		// EMV Tags To Write Before Gen AC
 		LenientTlvPullParser parser = new LenientTlvPullParser(hex("FF8102" + "02" + "AABB"));
 
-		assertEquals(0xFF0102, parser.nextTag());
+		assertEquals(0xFF8102, parser.nextTag());
 		assertArrayEquals(hex("AABB"), parser.getPayload());
 		assertEquals(-1, parser.nextTag());
 	}
@@ -175,7 +175,7 @@ public class PaddingTest {
 
 		assertEquals(0x5A, parser.nextTag());
 		assertArrayEquals(hex("01"), parser.getPayload());
-		assertEquals(0xFF0105, parser.nextTag());
+		assertEquals(0xFF8105, parser.nextTag());
 		assertArrayEquals(hex("AA"), parser.getPayload());
 		assertEquals(0x5F24, parser.nextTag());
 		assertArrayEquals(hex("02"), parser.getPayload());
@@ -186,7 +186,7 @@ public class PaddingTest {
 	public void testTagLengthValueTagStartingWithFFAfterPadding() {
 		LenientTlvPullParser parser = new LenientTlvPullParser(hex("00" + "FF810501AA" + "00"));
 
-		assertEquals(0xFF0105, parser.nextTag());
+		assertEquals(0xFF8105, parser.nextTag());
 		assertArrayEquals(hex("AA"), parser.getPayload());
 		assertEquals(-1, parser.nextTag());
 	}
@@ -196,7 +196,7 @@ public class PaddingTest {
 		// FF FF 5A is a three byte tag, not padding followed by tag 5A
 		LenientTlvPullParser parser = new LenientTlvPullParser(hex("FFFF5A" + "01" + "01"));
 
-		assertEquals(0xFF7F5A, parser.nextTag());
+		assertEquals(0xFFFF5A, parser.nextTag());
 		assertArrayEquals(hex("01"), parser.getPayload());
 		assertEquals(-1, parser.nextTag());
 	}
@@ -223,7 +223,7 @@ public class PaddingTest {
 
 		assertEquals(0x9F02, parser.nextTag());
 		assertEquals(6, parser.getLength());
-		assertEquals(0xFF0105, parser.nextTag());
+		assertEquals(0xFF8105, parser.nextTag());
 		assertEquals(32, parser.getLength());
 		assertEquals(-1, parser.nextTag());
 	}
@@ -232,7 +232,7 @@ public class PaddingTest {
 	public void testTagLengthTagStartingWithFFFirstAndAfterPadding() {
 		TagLengthPullParser parser = new TagLengthPullParser(hex("FF810520" + "00" + "FF6002" + "5A08"));
 
-		assertEquals(0xFF0105, parser.nextTag());
+		assertEquals(0xFF8105, parser.nextTag());
 		assertEquals(32, parser.getLength());
 		assertEquals(0xFF60, parser.nextTag());
 		assertEquals(2, parser.getLength());

@@ -1,6 +1,7 @@
 package no.entur.tlv.parser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -82,9 +83,34 @@ public class WriteTagsToStreamTest {
 
 	@Test
 	public void testWriteTagsWithLongFormLengthOfFourBytes() {
-		// only the tags are copied; the length is not interpreted
-		assertTags("9584FFFFFFFF", "95", 1);
+		assertTags("958400000006" + "9F0206", "95" + "9F02", 2);
+		// cut off
 		assertTags("9584FFFFFF", "", 0);
+	}
+
+	@Test
+	public void testWriteTagsWithLongFormLengthWhichDoesNotFitInAnInt() {
+		// as nextTag(), which does not return a tag of a malformed pair
+		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("9F0206" + "9584FFFFFFFF"));
+
+		assertTags(parser, "9F02", 1);
+		assertTrue(parser.isMalformed());
+	}
+
+	@Test
+	public void testWriteTagsWithLongFormLengthOfMoreThanFourBytes() {
+		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("9F0206" + "95850000000006"));
+
+		assertTags(parser, "9F02", 1);
+		assertTrue(parser.isMalformed());
+	}
+
+	@Test
+	public void testWriteTagsWithTagOfMoreThanFourBytes() {
+		TagLengthPullParser parser = new TagLengthPullParser(HexFormat.of().parseHex("9F0206" + "1FDF82830406"));
+
+		assertTags(parser, "9F02", 1);
+		assertTrue(parser.isMalformed());
 	}
 
 	@Test
@@ -238,8 +264,8 @@ public class WriteTagsToStreamTest {
 	}
 
 	/**
-	 * Split tag bytes into tags, as the values which {@linkplain TagLengthPullParser#nextTag()} returns: without the
-	 * top bit of the subsequent bytes.
+	 * Split tag bytes into tags, as the values which {@linkplain TagLengthPullParser#nextTag()} returns: the bytes of
+	 * each tag as they are.
 	 */
 
 	private static List<Integer> toTags(byte[] bytes) {
@@ -250,7 +276,7 @@ public class WriteTagsToStreamTest {
 			if((bytes[i] & 0x1F) == 0x1F) {
 				do {
 					i++;
-					tag = (tag << 8) | (bytes[i] & 0x7F);
+					tag = (tag << 8) | (bytes[i] & 0xFF);
 				} while((bytes[i] & 0x80) == 0x80);
 			}
 			i++;
