@@ -53,6 +53,9 @@ public class LenientTlvPullParser {
 	// whether parsing stopped at malformed data, rather than at the end
 	private boolean malformed;
 
+	// whether FF is padding (ISO/IEC 7816-4), rather than the first byte of a tag (EMV)
+	private boolean paddingFF;
+
 	private LenientTlvPullParser tlvPayloadParser;
 	private TagLengthPullParser tagLengthPayloadParser;
 	
@@ -81,8 +84,8 @@ public class LenientTlvPullParser {
 		this.payloadOffset = offset;
 		this.payloadLength = 0;
 
-		// padding; FF is not padding, it is a valid first tag byte in EMV
-		while(offset < limit && buffer[offset] == 0x00) {
+		// padding; FF only if so set, as it is a valid first tag byte in EMV
+		while(offset < limit && (buffer[offset] == 0x00 || (paddingFF && buffer[offset] == (byte) 0xFF))) {
 			offset++;
 		}
 
@@ -234,16 +237,18 @@ public class LenientTlvPullParser {
 	public LenientTlvPullParser parseTagLengthValuePayload() {
 		if(tlvPayloadParser == null) {
 			tlvPayloadParser = new LenientTlvPullParser(buffer, getBufferPayloadOffset(), payloadLength);
+			tlvPayloadParser.setPaddingFF(paddingFF);
 		} else {
 			tlvPayloadParser.setBufferOffsetLength(getBufferPayloadOffset(), payloadLength);
 		}
-		
+
 		return tlvPayloadParser;
 	}
-	
+
 	public TagLengthPullParser parseTagLengthPayload() {
 		if(tagLengthPayloadParser == null) {
 			tagLengthPayloadParser = new TagLengthPullParser(buffer, getBufferPayloadOffset(), payloadLength);
+			tagLengthPayloadParser.setPaddingFF(paddingFF);
 		} else {
 			tagLengthPayloadParser.setPayloadOffsetLength(getBufferPayloadOffset(), payloadLength);
 		}
@@ -288,6 +293,37 @@ public class LenientTlvPullParser {
 		this.payloadLength = 0;
 
 		this.malformed = false;
+	}
+
+	/**
+	 * Set whether 'FF' bytes before, between and after data objects are padding, like '00' bytes. ISO/IEC 7816-4 (section
+	 * 5.2.2) allows both as padding, and 'FF' is not a valid first byte of a tag there. EMV allows only '00' (Book 3, Annex B),
+	 * and has tags which start with 'FF' (like FF60 and FF8105), so by default 'FF' is the first byte of a tag.
+	 * <br><br>
+	 * The setting is kept when a buffer is set, and applies to the child parsers too.
+	 *
+	 * @param paddingFF true if 'FF' is padding (ISO/IEC 7816-4), false if it is the first byte of a tag (EMV)
+	 */
+
+	public void setPaddingFF(boolean paddingFF) {
+		this.paddingFF = paddingFF;
+
+		if(tlvPayloadParser != null) {
+			tlvPayloadParser.setPaddingFF(paddingFF);
+		}
+		if(tagLengthPayloadParser != null) {
+			tagLengthPayloadParser.setPaddingFF(paddingFF);
+		}
+	}
+
+	/**
+	 * Whether 'FF' bytes before, between and after data objects are padding, see {@link #setPaddingFF(boolean)}.
+	 *
+	 * @return true if 'FF' is padding, false if it is the first byte of a tag
+	 */
+
+	public boolean isPaddingFF() {
+		return paddingFF;
 	}
 
 	public boolean skipTo(int targetTag) {
@@ -344,7 +380,9 @@ public class LenientTlvPullParser {
 
 	protected void preparePayloadParsers() {
 		tlvPayloadParser = new LenientTlvPullParser();
+		tlvPayloadParser.setPaddingFF(paddingFF);
 		tagLengthPayloadParser = new TagLengthPullParser();
+		tagLengthPayloadParser.setPaddingFF(paddingFF);
 	}
 
 }

@@ -73,5 +73,14 @@ if(rootTemplate != null) {
 where each call to `parseTagLengthValuePayload` returns a child `LenientTlvPullParser` which works on the same buffer, 
 but with different offsets. Consuming all child parser contents before accessing the parent parser again is not necessary. 
 
+`00` bytes before, between and after data objects are skipped as padding. ISO/IEC 7816-4 allows `FF` padding too, but EMV has 
+tags which start with `FF` (like `FF60`), so by default `FF` is the first byte of a tag. For ISO/IEC 7816-4 data, skip `FF` too with
+
+```java
+pullParser.setPaddingFF(true);
+```
+
+which applies to the child parsers too.
+
 # Release
 Release version is determined from the latest release tag. Add `[major|minor|patch]` to the commit message to control version increment. 

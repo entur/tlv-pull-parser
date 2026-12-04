@@ -16,6 +16,9 @@ public class TagLengthPullParser {
 	/** Whether parsing stopped at malformed data, rather than at the end. */
 	protected boolean malformed;
 
+	/** Whether FF is padding (ISO/IEC 7816-4), rather than the first byte of a tag (EMV). */
+	protected boolean paddingFF;
+
 	public TagLengthPullParser() {
 	}
 
@@ -40,8 +43,8 @@ public class TagLengthPullParser {
 		// no length until a tag has been read
 		this.length = 0;
 
-		// padding; FF is not padding, it is a valid first tag byte in EMV
-		while(offset < limit && buffer[offset] == 0x00) {
+		// padding; FF only if so set, as it is a valid first tag byte in EMV
+		while(offset < limit && (buffer[offset] == 0x00 || (paddingFF && buffer[offset] == (byte) 0xFF))) {
 			offset++;
 		}
 
@@ -172,8 +175,32 @@ public class TagLengthPullParser {
 	}
 
 	/**
+	 * Set whether 'FF' bytes before, between and after tag-length pairs are padding, like '00' bytes, as in ISO/IEC 7816-4.
+	 * By default 'FF' is the first byte of a tag, as in EMV. See {@link LenientTlvPullParser#setPaddingFF(boolean)}.
+	 * <br><br>
+	 * The setting is kept when a payload is set.
+	 *
+	 * @param paddingFF true if 'FF' is padding (ISO/IEC 7816-4), false if it is the first byte of a tag (EMV)
+	 */
+
+	public void setPaddingFF(boolean paddingFF) {
+		this.paddingFF = paddingFF;
+	}
+
+	/**
+	 * Whether 'FF' bytes before, between and after tag-length pairs are padding, see {@link #setPaddingFF(boolean)}.
+	 *
+	 * @return true if 'FF' is padding, false if it is the first byte of a tag
+	 */
+
+	public boolean isPaddingFF() {
+		return paddingFF;
+	}
+
+	/**
 	 * Write the tags (without lengths) of the remaining tag-length pairs to a stream. <code>00</code> padding before a
-	 * tag is skipped. Stops at the first incomplete pair, which makes the parser malformed (see {@link #isMalformed()}).
+	 * tag is skipped, and <code>FF</code> padding if so set (see {@link #setPaddingFF(boolean)}). Stops at the first
+	 * incomplete pair, which makes the parser malformed (see {@link #isMalformed()}).
 	 * <p>
 	 * This consumes the parser: the rest of the payload is read, so {@link #nextTag()} returns -1 and
 	 * {@link #getLength()} returns 0 afterwards, until a new payload is set.
@@ -187,8 +214,8 @@ public class TagLengthPullParser {
 
 		int tagCount = 0;
 		while(true) {
-			// skip padding; only 00, as FF is a valid first tag byte in EMV (FF60, FF8106)
-			while(offset < limit && buffer[offset] == 0x00) {
+			// skip padding; FF only if so set, as it is a valid first tag byte in EMV (FF60, FF8106)
+			while(offset < limit && (buffer[offset] == 0x00 || (paddingFF && buffer[offset] == (byte) 0xFF))) {
 				offset++;
 			}
 
