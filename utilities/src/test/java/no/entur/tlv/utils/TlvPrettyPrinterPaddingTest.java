@@ -141,13 +141,16 @@ public class TlvPrettyPrinterPaddingTest {
 
 	@Test
 	public void testTlvIncompleteTagStartingWithFF() {
-		String pan = "5A 01 -- Application PAN \n"
-				+ "      01 \n";
+		assertEquals("FF [malformed tag]\n", tlv("FF"));
+	}
 
-		for(String incomplete : new String[] {"FF", "FFFF"}) {
-			assertEquals("", tlv(incomplete), incomplete);
-			assertEquals(pan, tlv("5A0101" + incomplete), incomplete);
-		}
+	@Test
+	public void testTlvIncompleteTagStartingWithFFAfterElement() {
+		String expected = "5A 01 -- Application PAN \n"
+				+ "      01 \n"
+				+ "FF FF [malformed tag]\n";
+
+		assertEquals(expected, tlv("5A0101" + "FFFF"));
 	}
 
 	@Test
@@ -162,10 +165,12 @@ public class TlvPrettyPrinterPaddingTest {
 
 	@Test
 	public void testTagLengthIncompleteTagStartingWithFF() {
-		for(String incomplete : new String[] {"FF", "FFFF"}) {
-			assertEquals("", tl(incomplete), incomplete);
-			assertEquals("9F 02 06 -- Amount\n", tl("9F0206" + incomplete), incomplete);
-		}
+		assertEquals("FF [malformed tag]\n", tl("FF"));
+	}
+
+	@Test
+	public void testTagLengthIncompleteTagStartingWithFFAfterElement() {
+		assertEquals("9F 02 06 -- Amount\nFF FF [malformed tag]\n", tl("9F0206" + "FFFF"));
 	}
 
 	@Test
@@ -188,13 +193,16 @@ public class TlvPrettyPrinterPaddingTest {
 
 	@Test
 	public void testTagLengthWithExternalValueIncompleteTagStartingWithFF() {
-		String expected = "9F 02 01 -- Amount:\n"
-				+ "         42\n";
+		assertEquals("FF [malformed tag]\n", tagLengthWithExternalValue("FF", "42"));
+	}
 
-		for(String incomplete : new String[] {"FF", "FFFF"}) {
-			assertEquals("", tagLengthWithExternalValue(incomplete, "42"), incomplete);
-			assertEquals(expected, tagLengthWithExternalValue("9F0201" + incomplete, "42"), incomplete);
-		}
+	@Test
+	public void testTagLengthWithExternalValueIncompleteTagStartingWithFFAfterElement() {
+		String expected = "9F 02 01 -- Amount:\n"
+				+ "         42\n"
+				+ "FF FF [malformed tag]\n";
+
+		assertEquals(expected, tagLengthWithExternalValue("9F0201" + "FFFF", "42"));
 	}
 
 }

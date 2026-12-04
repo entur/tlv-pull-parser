@@ -80,7 +80,7 @@ tags which start with `FF` (like `FF60`), so by default `FF` is the first byte o
 pullParser.setPaddingFF(true);
 ```
 
-which applies to the child parsers too.
+which applies to the child parsers too. The pretty-printer has the same setting: `TlvPrettyPrinter.newBuilder().withPaddingFF(true)`.
 
 # Release
 Release version is determined from the latest release tag. Add `[major|minor|patch]` to the commit message to control version increment. 
