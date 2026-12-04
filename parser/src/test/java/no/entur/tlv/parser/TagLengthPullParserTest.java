@@ -59,10 +59,12 @@ public class TagLengthPullParserTest {
 		parser.setPayload(bout.toByteArray(), 0, bout.size());
 
 		TLVInputStream in = new TLVInputStream(new ByteArrayInputStream(bout.toByteArray()));
-		
+
 		for (ITag iTag : tags) {
-			assertEquals(in.readTag(), parser.nextTag());
-			assertEquals(in.readLength(), parser.getLength());
+			// scuba leaves out the top bit of the tag bytes after the first, so compare with the tag bytes
+			in.readTag();
+			assertEquals(toTag(iTag.getTagBytes()), parser.nextTag(), iTag.toString());
+			assertEquals(in.readLength(), parser.getLength(), iTag.toString());
 		}
 	}
 
@@ -83,13 +85,15 @@ public class TagLengthPullParserTest {
 		parser.setPayload(bout.toByteArray(), 0, bout.size());
 
 		TLVInputStream in = new TLVInputStream(new ByteArrayInputStream(bout.toByteArray()));
-		
+
 		for (ITag iTag : tags) {
-			assertEquals(in.readTag(), parser.nextTag());
-			assertEquals(in.readLength(), parser.getLength());
+			// scuba leaves out the top bit of the tag bytes after the first, so compare with the tag bytes
+			in.readTag();
+			assertEquals(toTag(iTag.getTagBytes()), parser.nextTag(), iTag.toString());
+			assertEquals(in.readLength(), parser.getLength(), iTag.toString());
 		}
 	}
-	
+
 	@Test
 	public void testWriteHeadersShortLength() throws IOException {
 		assertWriteHeaders(false);
@@ -144,14 +148,13 @@ public class TagLengthPullParserTest {
 	}
 
 	/**
-	 * The value which {@linkplain TagLengthPullParser#nextTag()} returns for a tag: without the top bit of the
-	 * subsequent bytes.
+	 * The value which {@linkplain TagLengthPullParser#nextTag()} returns for a tag: its bytes as they are.
 	 */
 
 	private static int toTag(byte[] bytes) {
 		int tag = bytes[0] & 0xFF;
 		for (int i = 1; i < bytes.length; i++) {
-			tag = (tag << 8) | (bytes[i] & 0x7F);
+			tag = (tag << 8) | (bytes[i] & 0xFF);
 		}
 		return tag;
 	}

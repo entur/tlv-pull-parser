@@ -172,7 +172,8 @@ public class TlvPrettyPrinter {
 					}
 					b = buffer[offset];
 					offset++;
-					tag = (tag << 8) | (b & 0x7F);
+					// the bytes as they are, as the parsers return the tag
+					tag = (tag << 8) | (b & 0xFF);
 				} while((b & 0x80) != 0);
 			}
 

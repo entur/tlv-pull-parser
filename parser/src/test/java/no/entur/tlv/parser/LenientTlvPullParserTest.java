@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class LenientTlvPullParserTest {
 
-    // NOTE: TAG int value is not same as wire format. Leftmost bit (0x80) indicates more bytes in byte index 1 and on.
+    // the tag int is the tag bytes as they are in the data
     public static final int FCI_TEMPLATE = 0x6F;
     public static final int FCI_PROPRIETARY_TEMPLATE = 0xA5;
     public static final int FCI_ISSUER_DISCRETIONARY_DATA = 0xBF0C;

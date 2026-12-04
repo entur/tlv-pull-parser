@@ -102,7 +102,7 @@ public class IndefiniteLengthTest {
 		// tag 9F 80 01, length 01
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("9F800101AA" + "5A0101"));
 
-		assertEquals(0x9F0001, parser.nextTag());
+		assertEquals(0x9F8001, parser.nextTag());
 		assertArrayEquals(new byte[] {(byte) 0xAA}, parser.getPayload());
 
 		assertEquals(0x5A, parser.nextTag());

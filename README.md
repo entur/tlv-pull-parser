@@ -36,8 +36,9 @@ do {
 } while(true);
 ```
 
-Compare with -1, not with 0: a tag of 4 bytes whose first byte is `80` or more is a negative int, like `DF818203`, which is 
-returned as `0xDF010203` (without the 'more bytes follow' bit of the bytes after the first). No tag is -1.
+The tag is its bytes as they are in the data, and as printed by the pretty-printer, so the tag `9F 81 01` is `0x9F8101`. 
+Compare with -1, not with 0: a tag of 4 bytes whose first byte is `80` or more is a negative int, like `0xDF818203`. 
+No tag is -1, as the last byte of a tag has b8 = 0 (no more bytes follow).
 
 The parser returns -1 both at the end of the data and at malformed data, like a payload which is cut off, and then stops. 
 Tell the two apart with

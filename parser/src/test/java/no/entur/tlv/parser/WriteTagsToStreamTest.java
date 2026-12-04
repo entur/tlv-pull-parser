@@ -238,8 +238,8 @@ public class WriteTagsToStreamTest {
 	}
 
 	/**
-	 * Split tag bytes into tags, as the values which {@linkplain TagLengthPullParser#nextTag()} returns: without the
-	 * top bit of the subsequent bytes.
+	 * Split tag bytes into tags, as the values which {@linkplain TagLengthPullParser#nextTag()} returns: the bytes of
+	 * each tag as they are.
 	 */
 
 	private static List<Integer> toTags(byte[] bytes) {
@@ -250,7 +250,7 @@ public class WriteTagsToStreamTest {
 			if((bytes[i] & 0x1F) == 0x1F) {
 				do {
 					i++;
-					tag = (tag << 8) | (bytes[i] & 0x7F);
+					tag = (tag << 8) | (bytes[i] & 0xFF);
 				} while((bytes[i] & 0x80) == 0x80);
 			}
 			i++;

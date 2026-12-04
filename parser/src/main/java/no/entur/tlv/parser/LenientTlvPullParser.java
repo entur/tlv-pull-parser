@@ -76,9 +76,9 @@ public class LenientTlvPullParser {
 	 * The value -1 is also returned if the data is malformed, see {@link #isMalformed()}: the parser then stops, so this and
 	 * all later calls return -1, also if more data follows. That includes a tag longer than 4 bytes (it does not fit in an int).
 	 * <br><br>
-	 * Compare with -1, not with 0: the tag is its bytes without b8 (more bytes follow) of the bytes after the first, so a tag
-	 * of 4 bytes whose first byte is 80 or more is negative, like DF 81 82 03 (0xDF010203). No tag is -1, as b8 of the
-	 * bytes after the first is always 0 in the int.
+	 * The tag is its bytes as they are in the data (and as printed), so the tag 9F 81 01 is 0x9F8101. Compare with -1, not
+	 * with 0: a tag of 4 bytes whose first byte is 80 or more is negative, like DF 81 82 03 (0xDF818203). No tag is -1, as
+	 * the last byte of a tag has b8 = 0 (no more bytes follow).
 	 *
 	 * @return next tag, or -1
 	 */
@@ -120,7 +120,7 @@ public class LenientTlvPullParser {
 					return malformed();
 				}
 				tag <<= 8;
-				tag |= (b & 0x7F);
+				tag |= (b & 0xFF);
 				b = buffer[offset];
 				offset++;
 				if(offset >= limit) {
@@ -129,9 +129,9 @@ public class LenientTlvPullParser {
 				}
 			}
 			tag <<= 8;
-			tag |= (b & 0x7F);
+			tag |= (b & 0xFF);
 			/*
-			 * Byte with MSB set is last byte of
+			 * Byte with MSB not set is last byte of
 			 * tag...
 			 */
 			break;

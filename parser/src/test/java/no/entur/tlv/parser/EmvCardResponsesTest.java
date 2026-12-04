@@ -118,18 +118,14 @@ public class EmvCardResponsesTest {
 		return entries;
 	}
 
-	// the tag bytes as on the card: nextTag() leaves out the 'more bytes follow' bit of the bytes between the first and the last
+	// the tag bytes as on the card, which is what nextTag() returns
 	private static void writeTag(int tag, ByteArrayOutputStream out) {
 		int length = 1;
 		while (length < 4 && (tag >>> (length * 8)) != 0) {
 			length++;
 		}
 		for (int i = length - 1; i >= 0; i--) {
-			int b = (tag >>> (i * 8)) & 0xFF;
-			if (i > 0 && i < length - 1) {
-				b |= 0x80;
-			}
-			out.write(b);
+			out.write((tag >>> (i * 8)) & 0xFF);
 		}
 	}
 

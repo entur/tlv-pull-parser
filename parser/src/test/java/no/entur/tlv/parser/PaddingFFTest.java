@@ -98,7 +98,7 @@ public class PaddingFFTest {
 		LenientTlvPullParser parser = new LenientTlvPullParser(HexFormat.of().parseHex("9FFF01" + "01" + "AA"));
 		parser.setPaddingFF(true);
 
-		assertEquals(0x9F7F01, parser.nextTag());
+		assertEquals(0x9FFF01, parser.nextTag());
 		assertArrayEquals(HexFormat.of().parseHex("AA"), parser.getPayload());
 		assertEquals(-1, parser.nextTag());
 	}
