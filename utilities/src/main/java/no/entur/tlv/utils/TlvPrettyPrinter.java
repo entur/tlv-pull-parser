@@ -167,7 +167,13 @@ public class TlvPrettyPrinter {
 				// subsequent tag bytes; the last one has b8 = 0
 				do {
 					if(offset >= limit) {
-						cutOff(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
+						// cut off
+						malformed(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
+						return;
+					}
+					if(offset - tagStartOffset == 4) {
+						// tag of more than 4 bytes, which the parsers do not return, as it does not fit in an int
+						malformed(buffer, tagStartOffset, -1, offset, stringBuilder, level, indent);
 						return;
 					}
 					b = buffer[offset];
@@ -181,7 +187,7 @@ public class TlvPrettyPrinter {
 
 			if(offset >= limit) {
 				// not enough bytes for payload length
-				cutOff(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
+				malformed(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
 				return;
 			}
 
@@ -214,8 +220,8 @@ public class TlvPrettyPrinter {
 			offset++;
 
 			if((b & 0xFF) == 0x80) {
-				// indefinite length, which ISO/IEC 7816-4 does not use; this level ends here
-				stringBuilder.append('\n');
+				// indefinite length, which ISO/IEC 7816-4 does not use, so malformed, as in the parser; this level ends here
+				malformedLength(stringBuilder);
 				return;
 			}
 
@@ -336,7 +342,13 @@ public class TlvPrettyPrinter {
 				// subsequent tag bytes; the last one has b8 = 0
 				do {
 					if(offset >= limit) {
-						cutOff(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
+						// cut off
+						malformed(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
+						return;
+					}
+					if(offset - tagStartOffset == 4) {
+						// tag of more than 4 bytes, which the parsers do not return, as it does not fit in an int
+						malformed(buffer, tagStartOffset, -1, offset, stringBuilder, level, indent);
 						return;
 					}
 					b = buffer[offset];
@@ -348,7 +360,7 @@ public class TlvPrettyPrinter {
 
 			if(offset >= limit) {
 				// not enough bytes for payload length
-				cutOff(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
+				malformed(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
 				return;
 			}
 
@@ -429,7 +441,13 @@ public class TlvPrettyPrinter {
 				// subsequent tag bytes; the last one has b8 = 0
 				do {
 					if(offset >= limit) {
-						cutOff(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
+						// cut off
+						malformed(buffer, tagStartOffset, -1, limit, stringBuilder, level, indent);
+						return;
+					}
+					if(offset - tagStartOffset == 4) {
+						// tag of more than 4 bytes, which the parsers do not return, as it does not fit in an int
+						malformed(buffer, tagStartOffset, -1, offset, stringBuilder, level, indent);
 						return;
 					}
 					b = buffer[offset];
@@ -441,7 +459,7 @@ public class TlvPrettyPrinter {
 
 			if(offset >= limit) {
 				// not enough bytes for payload length
-				cutOff(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
+				malformed(buffer, tagStartOffset, tagLength, limit, stringBuilder, level, indent);
 				return;
 			}
 
@@ -536,20 +554,22 @@ public class TlvPrettyPrinter {
 	}
 
 	/**
-	 * Print a data object (or tag-length pair) which is cut off in its tag or before its length, rather than leave it out:
-	 * the bytes there are, the description of the tag if it is complete, and that it is malformed.
+	 * Print a data object (or tag-length pair) whose tag is malformed, or which has no length, rather than leave it out:
+	 * the bytes of it, the description of the tag if it is complete, and that it is malformed. The parsers return no tag
+	 * for it, and are malformed.
 	 *
-	 * @param tagLength the length of the tag, or -1 if the tag is cut off
+	 * @param tagLength the length of the tag, or -1 if the tag is malformed: cut off, or longer than 4 bytes
+	 * @param end       the end of the bytes to print
 	 */
 
-	private void cutOff(byte[] buffer, int tagStartOffset, int tagLength, int limit, StringBuilder stringBuilder, int level, int indent) {
+	private void malformed(byte[] buffer, int tagStartOffset, int tagLength, int end, StringBuilder stringBuilder, int level, int indent) {
 		for(int i = 0; i < indent; i++) {
 			stringBuilder.append(' ');
 		}
 		for(int i = 0; i < level * 3; i++) {
 			stringBuilder.append(' ');
 		}
-		for(int i = tagStartOffset; i < limit; i++) {
+		for(int i = tagStartOffset; i < end; i++) {
 			stringBuilder.append(String.format("%02X", buffer[i]));
 			stringBuilder.append(' ');
 		}

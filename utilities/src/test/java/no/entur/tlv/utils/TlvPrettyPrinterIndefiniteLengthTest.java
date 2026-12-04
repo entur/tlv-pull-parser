@@ -23,11 +23,11 @@ public class TlvPrettyPrinterIndefiniteLengthTest {
 		// 5A 01 01, then 30 with indefinite length, containing 02 01 05
 		String prettyPrinted = PRETTY_PRINTER.tlv(HexFormat.of().parseHex("5A0101" + "3080" + "020105" + "0000")).toString();
 
-		// the content was printed as the elements following tag 30
+		// malformed, as in the parser, so the content is not printed as the elements following tag 30
 		assertEquals(
 				"5A 01 \n" +
 				"      01 \n" +
-				"30 80 \n",
+				"30 80 [malformed length]\n",
 				prettyPrinted);
 	}
 
@@ -39,7 +39,7 @@ public class TlvPrettyPrinterIndefiniteLengthTest {
 		// the content of 70 ends at 30, and printing continues after 70
 		assertEquals(
 				"70 07 \n" +
-				"      30 80 \n" +
+				"      30 80 [malformed length]\n" +
 				"5A 01 \n" +
 				"      01 \n",
 				prettyPrinted);
