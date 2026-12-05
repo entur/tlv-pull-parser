@@ -23,8 +23,9 @@ public final class TlvEncoder {
 	 * Validate a BER-TLV tag and return its encoded size in bytes (1 to 4).
 	 * <p>
 	 * A valid tag is non-zero and conforms to BER-TLV multi-byte tag framing: a 1-byte tag must not have its low 5 bits
-	 * all set ({@code (first & 0x1F) != 0x1F}), whereas a 2- to 4-byte tag must have {@code (first & 0x1F) == 0x1F}, bit 8
-	 * set on all intermediate bytes, and bit 8 cleared on the final byte.
+	 * all set ({@code (first & 0x1F) != 0x1F}), whereas a 2- to 4-byte tag must have {@code (first & 0x1F) == 0x1F},
+	 * non-zero bits 7 to 1 in the second byte ({@code (second & 0x7F) != 0}), bit 8 set on all intermediate bytes, and
+	 * bit 8 cleared on the final byte.
 	 *
 	 * @param tag tag bytes packed into an {@code int}
 	 * @return encoded tag length in bytes (1 to 4)
@@ -43,6 +44,10 @@ public final class TlvEncoder {
 			}
 		} else {
 			if((first & 0x1F) != 0x1F) {
+				throw new IllegalArgumentException(String.format("Invalid multi-byte BER-TLV tag: 0x%X", tag));
+			}
+			int second = (tag >>> ((tagLength - 2) * 8)) & 0xFF;
+			if((second & 0x7F) == 0) {
 				throw new IllegalArgumentException(String.format("Invalid multi-byte BER-TLV tag: 0x%X", tag));
 			}
 			for(int i = tagLength - 2; i >= 1; i--) {
@@ -267,8 +272,10 @@ public final class TlvEncoder {
 
 	/**
 	 * Write a BER-TLV tag and definite-form length (without a payload) to a {@link ByteArrayOutputStream}, for example when
-	 * encoding tag-length lists (DOLs) or streaming a TLV header separately from its payload. All arguments are validated
-	 * before writing.
+	 * streaming a TLV header separately from its payload. All arguments are validated before writing.
+	 * <p>
+	 * Note that EMV data object lists (DOLs, EMV Book 3, 5.4) encode lengths as a single byte (0 to 255), so this method
+	 * produces EMV DOL-compatible entries only for lengths 0 to 127.
 	 *
 	 * @param out destination stream
 	 * @param tag valid 1- to 4-byte BER-TLV tag
@@ -308,8 +315,11 @@ public final class TlvEncoder {
 	}
 
 	/**
-	 * Write a BER-TLV tag and definite-form length (without a payload) to an {@link OutputStream}. All arguments are
-	 * validated before writing.
+	 * Write a BER-TLV tag and definite-form length (without a payload) to an {@link OutputStream}, for example when
+	 * streaming a TLV header separately from its payload. All arguments are validated before writing.
+	 * <p>
+	 * Note that EMV data object lists (DOLs, EMV Book 3, 5.4) encode lengths as a single byte (0 to 255), so this method
+	 * produces EMV DOL-compatible entries only for lengths 0 to 127.
 	 *
 	 * @param out destination stream
 	 * @param tag valid 1- to 4-byte BER-TLV tag

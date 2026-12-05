@@ -36,7 +36,7 @@ public class TlvEncoderTest {
 		"8A, 1",
 		"9E, 1",
 		"FE, 1",
-		"1F00, 2",
+		"1F01, 2",
 		"5F20, 2",
 		"7F66, 2",
 		"9F02, 2",
@@ -47,6 +47,7 @@ public class TlvEncoderTest {
 		"FF8105, 3",
 		"1F818203, 4",
 		"9F818203, 4",
+		"DF818003, 4",
 		"DF818203, 4",
 		"FFFFFF7F, 4"
 	})
@@ -75,13 +76,17 @@ public class TlvEncoderTest {
 		"9F",        // 1-byte tag claiming subsequent bytes
 		"DF",        // 1-byte tag claiming subsequent bytes
 		"FF",        // 1-byte tag claiming subsequent bytes
+		"1F00",      // 2-byte tag with zero bits 7-1 in second byte
+		"9F00",      // 2-byte tag with zero bits 7-1 in second byte
 		"5A01",      // 2-byte tag whose first byte does not have low 5 bits set
 		"0100",      // 2-byte tag whose first byte does not have low 5 bits set
 		"9F81",      // 2-byte tag whose last byte has continuation bit set
 		"9F0203",    // 3-byte tag whose middle byte lacks continuation bit
+		"9F8001",    // 3-byte tag with zero bits 7-1 in second byte
 		"9F8182",    // 3-byte tag whose last byte has continuation bit set
 		"5A818203",  // 4-byte tag whose first byte does not have low 5 bits set
 		"DF018203",  // 4-byte tag whose 2nd byte lacks continuation bit
+		"DF808203",  // 4-byte tag with zero bits 7-1 in second byte
 		"DF810203",  // 4-byte tag whose 3rd byte lacks continuation bit
 		"DF818283",  // 4-byte tag whose last byte has continuation bit set
 		"FFFFFFFF"   // -1 sentinel / continuation bit set on last byte
@@ -249,7 +254,7 @@ public class TlvEncoderTest {
 		assertArrayEquals(expected, baos.toByteArray());
 		assertArrayEquals(expected, os.toByteArray());
 
-		// DOL / tag-length list via writeTagLength
+		// tag-length headers via writeTagLength (lengths 0..127 also match single-byte EMV DOL entries)
 		ByteArrayOutputStream dol = new ByteArrayOutputStream();
 		TlvEncoder.writeTagLength(dol, 0x9F02, 6);
 		TlvEncoder.writeTagLength(dol, 0x9F03, 6);
