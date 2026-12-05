@@ -35,6 +35,24 @@ abstract class AbstractTagPullParser {
 	public abstract int nextTag();
 
 	/**
+	 * Read through the remaining data at this level until the end, or until malformed data is encountered, and report
+	 * whether the data was well-formed.
+	 * <br><br>
+	 * As with {@link #nextTag()}, this inspects only the current level (it does not descend into constructed payloads)
+	 * and clears the current payload or length. To check a constructed payload as well, call {@code skipToEnd()} on its
+	 * child parser.
+	 *
+	 * @return true if the end of the data was reached without malformed data, false if {@link #isMalformed()} is true
+	 */
+
+	public boolean skipToEnd() {
+		while(nextTag() != -1) {
+			// read to the end, or to the first malformed element
+		}
+		return !malformed;
+	}
+
+	/**
 	 * Skip any padding, and read the tag after it, so that the offset is at the length of the tag.
 	 *
 	 * @return the tag, its bytes as they are, or -1 at the end of the data, or if the tag is malformed (cut off, longer than
