@@ -129,6 +129,72 @@ public class LenientTlvPullParser extends AbstractTagPullParser {
 	}
 
 	/**
+	 * Read the payload as a single unsigned byte (0 to 255), without allocating an array.
+	 * <p>
+	 * Returns -1 if there is no payload, or if the payload is longer than one byte. This does not affect
+	 * {@link #isMalformed()}.
+	 *
+	 * @return the unsigned byte value (0 to 255), or -1 if the payload length is not 1
+	 */
+
+	public int getPayloadAsUnsignedByte() {
+		if(payloadLength != 1) {
+			return -1;
+		}
+		return buffer[payloadOffset] & 0xFF;
+	}
+
+	/**
+	 * Read the payload as a big-endian unsigned integer which fits in a non-negative {@code int} (0 to
+	 * {@link Integer#MAX_VALUE}), without allocating an array. Leading zero bytes are allowed.
+	 * <p>
+	 * Returns -1 if the payload is empty, or if its value exceeds {@link Integer#MAX_VALUE}. This does not affect
+	 * {@link #isMalformed()}.
+	 *
+	 * @return the non-negative integer value, or -1 if the payload is empty or overflows {@link Integer#MAX_VALUE}
+	 */
+
+	public int getPayloadAsUnsignedInt() {
+		if(payloadLength == 0) {
+			return -1;
+		}
+		int value = 0;
+		int end = payloadOffset + payloadLength;
+		for(int i = payloadOffset; i < end; i++) {
+			if(value > (Integer.MAX_VALUE >>> 8)) {
+				return -1;
+			}
+			value = (value << 8) | (buffer[i] & 0xFF);
+		}
+		return value;
+	}
+
+	/**
+	 * Read the payload as a big-endian unsigned integer which fits in a non-negative {@code long} (0 to
+	 * {@link Long#MAX_VALUE}), without allocating an array. Leading zero bytes are allowed.
+	 * <p>
+	 * Returns -1 if the payload is empty, or if its value exceeds {@link Long#MAX_VALUE}. This does not affect
+	 * {@link #isMalformed()}.
+	 *
+	 * @return the non-negative long value, or -1 if the payload is empty or overflows {@link Long#MAX_VALUE}
+	 */
+
+	public long getPayloadAsUnsignedLong() {
+		if(payloadLength == 0) {
+			return -1L;
+		}
+		long value = 0L;
+		int end = payloadOffset + payloadLength;
+		for(int i = payloadOffset; i < end; i++) {
+			if(value > (Long.MAX_VALUE >>> 8)) {
+				return -1L;
+			}
+			value = (value << 8) | (buffer[i] & 0xFFL);
+		}
+		return value;
+	}
+
+	/**
 	 * Get the offset of the payload in the buffer. When there is no payload, this is the offset of the next tag.
 	 *
 	 * @return payload offset
