@@ -169,12 +169,13 @@ public class TlvSerializer extends AbstractTagSerializer {
 		int headerSize = tagSize + lengthSize;
 		checkAdditionalSize(headerSize, valueLength);
 		ensureCapacity(headerSize + valueLength);
+		// copy the payload before writing the header, as value might be the backing buffer (kept from getBuffer())
+		if(valueLength > 0) {
+			System.arraycopy(value, offset, buffer, length + headerSize, valueLength);
+		}
 		length = writeTag(buffer, length, tag, tagSize);
 		length = writeLength(buffer, length, valueLength);
-		if(valueLength > 0) {
-			System.arraycopy(value, offset, buffer, length, valueLength);
-			length += valueLength;
-		}
+		length += valueLength;
 		return this;
 	}
 

@@ -116,6 +116,11 @@ serializer.reset();
 serializer.write(0x9F38, pdol);
 ```
 
+Note that `TagLengthSerializer` writes lengths in BER-TLV form. For EMV data object lists (EMV Book 3, 5.4), where
+the length is always a single byte, this is only valid for lengths 0 to 127: a length of 128 or more is written in
+long form (for example 128 as `81 80` rather than `80`), which an EMV reader takes as a different length followed by
+the start of the next tag.
+
 Both serializers support `setPaddingFF(true)` for ISO/IEC 7816-4 mode (rejects `FF`-prefixed tags and emits `FF` in
 `writePadding(int)`), and `reset()` to reuse the backing buffer.
 

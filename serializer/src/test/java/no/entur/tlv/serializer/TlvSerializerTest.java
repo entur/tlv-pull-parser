@@ -402,6 +402,22 @@ public class TlvSerializerTest {
 		assertArrayEquals(HexFormat.of().parseHex("8A00"), serializer.toByteArray());
 		assertSame(initialBuffer, serializer.getBuffer());
 
+		// a payload from the backing buffer (kept from getBuffer() before reset()) is not overwritten by the header
+		serializer.reset();
+		serializer.write(0x5A, HexFormat.of().parseHex("AABB"));
+		byte[] saved = serializer.getBuffer();
+		serializer.reset();
+		serializer.write(0x6E, saved, 0, 4);
+		assertSame(saved, serializer.getBuffer());
+		assertArrayEquals(HexFormat.of().parseHex("6E04" + "5A02AABB"), serializer.toByteArray());
+
+		// also for raw bytes
+		serializer.reset();
+		serializer.write(0x5A, HexFormat.of().parseHex("AABB"));
+		serializer.reset();
+		serializer.writeRaw(saved, 1, 3);
+		assertArrayEquals(HexFormat.of().parseHex("02AABB"), serializer.toByteArray());
+
 		// writeTo on empty serializer writes nothing
 		serializer.reset();
 		ByteArrayOutputStream emptyOut = new ByteArrayOutputStream();

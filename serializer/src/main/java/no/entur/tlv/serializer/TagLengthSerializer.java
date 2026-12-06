@@ -51,7 +51,9 @@ public class TagLengthSerializer extends AbstractTagSerializer {
 
 	/**
 	 * Write a tag-length pair using minimal BER-TLV definite-form length encoding (1 byte for {@code 0..127}, long form
-	 * {@code 0x81..0x84} for {@code 128..Integer.MAX_VALUE}).
+	 * {@code 0x81..0x84} for {@code 128..Integer.MAX_VALUE}). For an EMV data object list, where the length is always a
+	 * single byte, only lengths {@code 0..127} are valid: for example 128 is written as {@code 81 80} rather than
+	 * {@code 80}.
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param declaredLength non-negative length to declare for {@code tag}
