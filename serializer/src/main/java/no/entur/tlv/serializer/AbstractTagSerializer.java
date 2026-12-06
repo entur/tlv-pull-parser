@@ -1,4 +1,4 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -7,11 +7,11 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Shared buffer management, padding mode, tag validation, and definite-form length encoding for {@link TlvWriter} and
- * {@link TagLengthWriter}.
+ * Shared buffer management, padding mode, tag validation, and definite-form length encoding for {@link TlvSerializer}
+ * and {@link TagLengthSerializer}.
  */
 
-abstract class AbstractTagWriter {
+abstract class AbstractTagSerializer {
 
 	static final int DEFAULT_INITIAL_CAPACITY = 64;
 	static final int MAX_ARRAY_SIZE = Integer.MAX_VALUE - 8;
@@ -22,7 +22,7 @@ abstract class AbstractTagWriter {
 	/** Whether FF is padding (ISO/IEC 7816-4), rather than the first byte of a tag (EMV). */
 	boolean paddingFF;
 
-	AbstractTagWriter(int initialCapacity) {
+	AbstractTagSerializer(int initialCapacity) {
 		if(initialCapacity < 0) {
 			throw new IllegalArgumentException("Initial capacity must not be negative: " + initialCapacity);
 		}
@@ -67,7 +67,7 @@ abstract class AbstractTagWriter {
 	}
 
 	/**
-	 * Reset the writer so its backing buffer can be reused. Keeps the {@link #isPaddingFF()} setting.
+	 * Reset the serializer so its backing buffer can be reused. Keeps the {@link #isPaddingFF()} setting.
 	 */
 
 	public void reset() {
@@ -75,10 +75,10 @@ abstract class AbstractTagWriter {
 	}
 
 	/**
-	 * Return a copy of the encoded bytes.
+	 * Return a copy of the serialized bytes.
 	 *
-	 * @return encoded bytes
-	 * @throws IllegalStateException if the writer is in an incomplete state (for example unclosed tags)
+	 * @return serialized bytes
+	 * @throws IllegalStateException if the serializer is in an incomplete state (for example unclosed tags)
 	 */
 
 	public byte[] toByteArray() {
@@ -87,11 +87,11 @@ abstract class AbstractTagWriter {
 	}
 
 	/**
-	 * Return the backing buffer directly without copying; the encoded bytes occupy indices {@code 0} to
+	 * Return the backing buffer directly without copying; the serialized bytes occupy indices {@code 0} to
 	 * {@code size() - 1}.
 	 *
 	 * @return backing buffer
-	 * @throws IllegalStateException if the writer is in an incomplete state (for example unclosed tags)
+	 * @throws IllegalStateException if the serializer is in an incomplete state (for example unclosed tags)
 	 */
 
 	public byte[] getBuffer() {
@@ -100,11 +100,11 @@ abstract class AbstractTagWriter {
 	}
 
 	/**
-	 * Write the encoded bytes to a {@link ByteArrayOutputStream}.
+	 * Write the serialized bytes to a {@link ByteArrayOutputStream}.
 	 *
 	 * @param out destination stream
 	 * @throws NullPointerException if {@code out} is null
-	 * @throws IllegalStateException if the writer is in an incomplete state (for example unclosed tags)
+	 * @throws IllegalStateException if the serializer is in an incomplete state (for example unclosed tags)
 	 */
 
 	public void writeTo(ByteArrayOutputStream out) {
@@ -116,12 +116,12 @@ abstract class AbstractTagWriter {
 	}
 
 	/**
-	 * Write the encoded bytes to an {@link OutputStream}.
+	 * Write the serialized bytes to an {@link OutputStream}.
 	 *
 	 * @param out destination stream
 	 * @throws IOException if an I/O error occurs while writing to {@code out}
 	 * @throws NullPointerException if {@code out} is null
-	 * @throws IllegalStateException if the writer is in an incomplete state (for example unclosed tags)
+	 * @throws IllegalStateException if the serializer is in an incomplete state (for example unclosed tags)
 	 */
 
 	public void writeTo(OutputStream out) throws IOException {
@@ -247,13 +247,13 @@ abstract class AbstractTagWriter {
 
 	void checkAdditionalSize(int headerSize, int payloadLength) {
 		if(payloadLength > MAX_ARRAY_SIZE - headerSize || headerSize + payloadLength > MAX_ARRAY_SIZE - length) {
-			throw new IllegalStateException("Encoded TLV size exceeds maximum buffer capacity");
+			throw new IllegalStateException("Serialized TLV size exceeds maximum buffer capacity");
 		}
 	}
 
 	void ensureCapacity(int additional) {
 		if(additional < 0 || additional > MAX_ARRAY_SIZE - length) {
-			throw new IllegalStateException("Encoded TLV size exceeds maximum buffer capacity");
+			throw new IllegalStateException("Serialized TLV size exceeds maximum buffer capacity");
 		}
 		int minCapacity = length + additional;
 		if(minCapacity <= buffer.length) {

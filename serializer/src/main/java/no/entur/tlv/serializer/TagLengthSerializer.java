@@ -1,9 +1,9 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import java.util.Objects;
 
 /**
- * Reusable, single-buffer writer of tag-length lists (without values) — the encoding counterpart to
+ * Reusable, single-buffer serializer of tag-length lists (without values) — the serializing counterpart to
  * {@code TagLengthPullParser}.
  * <p>
  * Tags use the same {@code int} representation as {@code TagLengthPullParser}: the tag bytes packed as they appear in
@@ -18,34 +18,34 @@ import java.util.Objects;
  * encoding ({@code 0x80..0xFF}). Instances can be reused via {@link #reset()}.
  */
 
-public class TagLengthWriter extends AbstractTagWriter {
+public class TagLengthSerializer extends AbstractTagSerializer {
 
 	/**
-	 * Create a new {@code TagLengthWriter} with the default initial buffer capacity.
+	 * Create a new {@code TagLengthSerializer} with the default initial buffer capacity.
 	 *
-	 * @return a new writer instance
+	 * @return a new serializer instance
 	 */
 
-	public static TagLengthWriter newInstance() {
-		return new TagLengthWriter();
+	public static TagLengthSerializer newInstance() {
+		return new TagLengthSerializer();
 	}
 
 	/**
-	 * Create a {@code TagLengthWriter} with the default initial buffer capacity.
+	 * Create a {@code TagLengthSerializer} with the default initial buffer capacity.
 	 */
 
-	public TagLengthWriter() {
+	public TagLengthSerializer() {
 		this(DEFAULT_INITIAL_CAPACITY);
 	}
 
 	/**
-	 * Create a {@code TagLengthWriter} with the given initial buffer capacity.
+	 * Create a {@code TagLengthSerializer} with the given initial buffer capacity.
 	 *
 	 * @param initialCapacity initial buffer size in bytes (must be {@code >= 0})
 	 * @throws IllegalArgumentException if {@code initialCapacity} is negative
 	 */
 
-	public TagLengthWriter(int initialCapacity) {
+	public TagLengthSerializer(int initialCapacity) {
 		super(initialCapacity);
 	}
 
@@ -55,12 +55,12 @@ public class TagLengthWriter extends AbstractTagWriter {
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param declaredLength non-negative length to declare for {@code tag}
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid (or starts with {@code 0xFF} when {@link #isPaddingFF()}
 	 *         is true) or {@code declaredLength} is negative
 	 */
 
-	public TagLengthWriter write(int tag, int declaredLength) {
+	public TagLengthSerializer write(int tag, int declaredLength) {
 		if(declaredLength < 0) {
 			throw new IllegalArgumentException("Length must not be negative: " + declaredLength);
 		}
@@ -76,11 +76,11 @@ public class TagLengthWriter extends AbstractTagWriter {
 	 * Append pre-encoded raw bytes directly to the buffer.
 	 *
 	 * @param bytes raw bytes to append
-	 * @return this writer
+	 * @return this serializer
 	 * @throws NullPointerException if {@code bytes} is null
 	 */
 
-	public TagLengthWriter writeRaw(byte[] bytes) {
+	public TagLengthSerializer writeRaw(byte[] bytes) {
 		Objects.requireNonNull(bytes, "bytes");
 		appendRaw(bytes, 0, bytes.length);
 		return this;
@@ -92,12 +92,12 @@ public class TagLengthWriter extends AbstractTagWriter {
 	 * @param bytes source array
 	 * @param offset start offset in {@code bytes}
 	 * @param rawLength number of bytes to append
-	 * @return this writer
+	 * @return this serializer
 	 * @throws NullPointerException if {@code bytes} is null
 	 * @throws IndexOutOfBoundsException if {@code offset} or {@code rawLength} is out of range for {@code bytes}
 	 */
 
-	public TagLengthWriter writeRaw(byte[] bytes, int offset, int rawLength) {
+	public TagLengthSerializer writeRaw(byte[] bytes, int offset, int rawLength) {
 		appendRaw(bytes, offset, rawLength);
 		return this;
 	}
@@ -107,11 +107,11 @@ public class TagLengthWriter extends AbstractTagWriter {
 	 * {@code 0x00} when {@link #isPaddingFF()} is {@code false} (EMV).
 	 *
 	 * @param count number of padding bytes to append (must be {@code >= 0})
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code count} is negative
 	 */
 
-	public TagLengthWriter writePadding(int count) {
+	public TagLengthSerializer writePadding(int count) {
 		appendPadding(count);
 		return this;
 	}

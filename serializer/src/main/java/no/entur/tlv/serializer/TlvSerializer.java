@@ -1,11 +1,11 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Reusable, single-buffer BER-TLV (ISO/IEC 7816-4 / EMV) writer using definite-form lengths — the encoding counterpart
- * to {@code LenientTlvPullParser}.
+ * Reusable, single-buffer BER-TLV (ISO/IEC 7816-4 / EMV) serializer using definite-form lengths — the serializing
+ * counterpart to {@code LenientTlvPullParser}.
  * <p>
  * Tags use the same {@code int} representation as {@code LenientTlvPullParser}: the tag bytes packed as they appear in
  * the data (1 to 4 bytes), for example {@code 0x5A}, {@code 0x9F02}, {@code 0xDF8101}, or {@code 0xDF818203} (negative
@@ -19,7 +19,7 @@ import java.util.Objects;
  * place without intermediate byte array allocations. Instances can be reused via {@link #reset()}.
  */
 
-public class TlvWriter extends AbstractTagWriter {
+public class TlvSerializer extends AbstractTagSerializer {
 
 	private static final int DEFAULT_FRAME_CAPACITY = 8;
 
@@ -27,31 +27,31 @@ public class TlvWriter extends AbstractTagWriter {
 	private int depth;
 
 	/**
-	 * Create a new {@code TlvWriter} with the default initial buffer capacity.
+	 * Create a new {@code TlvSerializer} with the default initial buffer capacity.
 	 *
-	 * @return a new writer instance
+	 * @return a new serializer instance
 	 */
 
-	public static TlvWriter newInstance() {
-		return new TlvWriter();
+	public static TlvSerializer newInstance() {
+		return new TlvSerializer();
 	}
 
 	/**
-	 * Create a {@code TlvWriter} with the default initial buffer capacity.
+	 * Create a {@code TlvSerializer} with the default initial buffer capacity.
 	 */
 
-	public TlvWriter() {
+	public TlvSerializer() {
 		this(DEFAULT_INITIAL_CAPACITY);
 	}
 
 	/**
-	 * Create a {@code TlvWriter} with the given initial buffer capacity.
+	 * Create a {@code TlvSerializer} with the given initial buffer capacity.
 	 *
 	 * @param initialCapacity initial buffer size in bytes (must be {@code >= 0})
 	 * @throws IllegalArgumentException if {@code initialCapacity} is negative
 	 */
 
-	public TlvWriter(int initialCapacity) {
+	public TlvSerializer(int initialCapacity) {
 		super(initialCapacity);
 	}
 
@@ -62,11 +62,11 @@ public class TlvWriter extends AbstractTagWriter {
 	 * deeply.
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid (or starts with {@code 0xFF} when {@link #isPaddingFF()} is true)
 	 */
 
-	public TlvWriter begin(int tag) {
+	public TlvSerializer begin(int tag) {
 		int tagSize = validateTag(tag);
 		// Reserve tag bytes plus 1 optimistic length byte (patched in place on end(), shifted only if payload >= 128 bytes)
 		ensureCapacity(tagSize + 1);
@@ -82,11 +82,11 @@ public class TlvWriter extends AbstractTagWriter {
 	/**
 	 * End the innermost tag opened with {@link #begin(int)} and patch its minimal definite-form length.
 	 *
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalStateException if no tag is currently open
 	 */
 
-	public TlvWriter end() {
+	public TlvSerializer end() {
 		if(depth == 0) {
 			throw new IllegalStateException("No open tag to end");
 		}
@@ -121,11 +121,11 @@ public class TlvWriter extends AbstractTagWriter {
 	 * Write an empty BER-TLV data object (length 0).
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid
 	 */
 
-	public TlvWriter writeEmpty(int tag) {
+	public TlvSerializer writeEmpty(int tag) {
 		int tagSize = validateTag(tag);
 		ensureCapacity(tagSize + 1);
 		length = writeTag(buffer, length, tag, tagSize);
@@ -138,12 +138,12 @@ public class TlvWriter extends AbstractTagWriter {
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param value payload bytes
-	 * @return this writer
+	 * @return this serializer
 	 * @throws NullPointerException if {@code value} is null
 	 * @throws IllegalArgumentException if {@code tag} is invalid
 	 */
 
-	public TlvWriter write(int tag, byte[] value) {
+	public TlvSerializer write(int tag, byte[] value) {
 		Objects.requireNonNull(value, "value");
 		return write(tag, value, 0, value.length);
 	}
@@ -155,13 +155,13 @@ public class TlvWriter extends AbstractTagWriter {
 	 * @param value array containing the payload bytes
 	 * @param offset start offset of the payload in {@code value}
 	 * @param valueLength number of payload bytes to write
-	 * @return this writer
+	 * @return this serializer
 	 * @throws NullPointerException if {@code value} is null
 	 * @throws IndexOutOfBoundsException if {@code offset} or {@code valueLength} is out of range for {@code value}
 	 * @throws IllegalArgumentException if {@code tag} is invalid
 	 */
 
-	public TlvWriter write(int tag, byte[] value, int offset, int valueLength) {
+	public TlvSerializer write(int tag, byte[] value, int offset, int valueLength) {
 		Objects.requireNonNull(value, "value");
 		checkRange(value, offset, valueLength);
 		int tagSize = validateTag(tag);
@@ -179,38 +179,38 @@ public class TlvWriter extends AbstractTagWriter {
 	}
 
 	/**
-	 * Write a BER-TLV data object whose payload is the encoded contents of a {@link TagLengthWriter} (for example an EMV
-	 * PDOL {@code 9F38} or CDOL {@code 8C}/{@code 8D}), copying directly from its buffer without allocating an
+	 * Write a BER-TLV data object whose payload is the serialized contents of a {@link TagLengthSerializer} (for example
+	 * an EMV PDOL {@code 9F38} or CDOL {@code 8C}/{@code 8D}), copying directly from its buffer without allocating an
 	 * intermediate array.
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
-	 * @param value tag-length writer whose contents form the payload
-	 * @return this writer
+	 * @param value tag-length serializer whose contents form the payload
+	 * @return this serializer
 	 * @throws NullPointerException if {@code value} is null
 	 * @throws IllegalArgumentException if {@code tag} is invalid
 	 */
 
-	public TlvWriter write(int tag, TagLengthWriter value) {
+	public TlvSerializer write(int tag, TagLengthSerializer value) {
 		Objects.requireNonNull(value, "value");
 		return write(tag, value.getBuffer(), 0, value.size());
 	}
 
 	/**
-	 * Write a BER-TLV data object whose payload is the encoded contents of another completed {@link TlvWriter}, copying
-	 * directly from its buffer without allocating an intermediate array.
+	 * Write a BER-TLV data object whose payload is the serialized contents of another completed {@link TlvSerializer},
+	 * copying directly from its buffer without allocating an intermediate array.
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
-	 * @param value completed TLV writer whose contents form the payload (must not be {@code this})
-	 * @return this writer
+	 * @param value completed TLV serializer whose contents form the payload (must not be {@code this})
+	 * @return this serializer
 	 * @throws NullPointerException if {@code value} is null
 	 * @throws IllegalArgumentException if {@code tag} is invalid or {@code value == this}
 	 * @throws IllegalStateException if {@code value} has unclosed tags
 	 */
 
-	public TlvWriter write(int tag, TlvWriter value) {
+	public TlvSerializer write(int tag, TlvSerializer value) {
 		Objects.requireNonNull(value, "value");
 		if(value == this) {
-			throw new IllegalArgumentException("Cannot write a TlvWriter into itself");
+			throw new IllegalArgumentException("Cannot write a TlvSerializer into itself");
 		}
 		return write(tag, value.getBuffer(), 0, value.size());
 	}
@@ -220,11 +220,11 @@ public class TlvWriter extends AbstractTagWriter {
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param value unsigned byte value (0 to 255)
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid or {@code value} is outside 0..255
 	 */
 
-	public TlvWriter writeUnsignedByte(int tag, int value) {
+	public TlvSerializer writeUnsignedByte(int tag, int value) {
 		if(value < 0 || value > 0xFF) {
 			throw new IllegalArgumentException("Unsigned byte value out of range (0..255): " + value);
 		}
@@ -241,11 +241,11 @@ public class TlvWriter extends AbstractTagWriter {
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param value non-negative integer value (0 to {@link Integer#MAX_VALUE})
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid or {@code value} is negative
 	 */
 
-	public TlvWriter writeUnsignedInt(int tag, int value) {
+	public TlvSerializer writeUnsignedInt(int tag, int value) {
 		if(value < 0) {
 			throw new IllegalArgumentException("Unsigned int value must not be negative: " + value);
 		}
@@ -260,12 +260,12 @@ public class TlvWriter extends AbstractTagWriter {
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param value non-negative integer value (0 to {@link Integer#MAX_VALUE})
 	 * @param byteLength fixed payload width in bytes (must be {@code >= 1} and wide enough to represent {@code value})
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid, {@code value} is negative, {@code byteLength < 1}, or
 	 *         {@code value} does not fit in {@code byteLength} bytes
 	 */
 
-	public TlvWriter writeUnsignedInt(int tag, int value, int byteLength) {
+	public TlvSerializer writeUnsignedInt(int tag, int value, int byteLength) {
 		if(value < 0) {
 			throw new IllegalArgumentException("Unsigned int value must not be negative: " + value);
 		}
@@ -298,11 +298,11 @@ public class TlvWriter extends AbstractTagWriter {
 	 *
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param value non-negative long value (0 to {@link Long#MAX_VALUE})
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid or {@code value} is negative
 	 */
 
-	public TlvWriter writeUnsignedLong(int tag, long value) {
+	public TlvSerializer writeUnsignedLong(int tag, long value) {
 		if(value < 0L) {
 			throw new IllegalArgumentException("Unsigned long value must not be negative: " + value);
 		}
@@ -317,12 +317,12 @@ public class TlvWriter extends AbstractTagWriter {
 	 * @param tag valid 1- to 4-byte BER-TLV tag
 	 * @param value non-negative long value (0 to {@link Long#MAX_VALUE})
 	 * @param byteLength fixed payload width in bytes (must be {@code >= 1} and wide enough to represent {@code value})
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code tag} is invalid, {@code value} is negative, {@code byteLength < 1}, or
 	 *         {@code value} does not fit in {@code byteLength} bytes
 	 */
 
-	public TlvWriter writeUnsignedLong(int tag, long value, int byteLength) {
+	public TlvSerializer writeUnsignedLong(int tag, long value, int byteLength) {
 		if(value < 0L) {
 			throw new IllegalArgumentException("Unsigned long value must not be negative: " + value);
 		}
@@ -354,11 +354,11 @@ public class TlvWriter extends AbstractTagWriter {
 	 * Append pre-encoded raw bytes directly to the buffer (for example an already-encoded TLV element).
 	 *
 	 * @param bytes raw bytes to append
-	 * @return this writer
+	 * @return this serializer
 	 * @throws NullPointerException if {@code bytes} is null
 	 */
 
-	public TlvWriter writeRaw(byte[] bytes) {
+	public TlvSerializer writeRaw(byte[] bytes) {
 		Objects.requireNonNull(bytes, "bytes");
 		appendRaw(bytes, 0, bytes.length);
 		return this;
@@ -370,12 +370,12 @@ public class TlvWriter extends AbstractTagWriter {
 	 * @param bytes source array
 	 * @param offset start offset in {@code bytes}
 	 * @param rawLength number of bytes to append
-	 * @return this writer
+	 * @return this serializer
 	 * @throws NullPointerException if {@code bytes} is null
 	 * @throws IndexOutOfBoundsException if {@code offset} or {@code rawLength} is out of range for {@code bytes}
 	 */
 
-	public TlvWriter writeRaw(byte[] bytes, int offset, int rawLength) {
+	public TlvSerializer writeRaw(byte[] bytes, int offset, int rawLength) {
 		appendRaw(bytes, offset, rawLength);
 		return this;
 	}
@@ -385,11 +385,11 @@ public class TlvWriter extends AbstractTagWriter {
 	 * {@code 0x00} when {@link #isPaddingFF()} is {@code false} (EMV).
 	 *
 	 * @param count number of padding bytes to append (must be {@code >= 0})
-	 * @return this writer
+	 * @return this serializer
 	 * @throws IllegalArgumentException if {@code count} is negative
 	 */
 
-	public TlvWriter writePadding(int count) {
+	public TlvSerializer writePadding(int count) {
 		appendPadding(count);
 		return this;
 	}

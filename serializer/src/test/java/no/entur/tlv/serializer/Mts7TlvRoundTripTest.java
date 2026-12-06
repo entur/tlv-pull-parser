@@ -1,4 +1,4 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,9 +17,9 @@ import no.entur.tlv.parser.LenientTlvPullParser;
 import no.entur.tlv.utils.TlvPrettyPrinter;
 
 /**
- * Write and parse MTS7 (ISO/IEC 7816-4) BER-TLV structures — File Management Data ({@code 64}) and Application Related
- * Data ({@code 6E}) — verifying exact byte output against recorded MTS7 card data and full round-trip parsing with
- * {@link LenientTlvPullParser} in ISO/IEC 7816-4 mode ({@code paddingFF = true}).
+ * Serialize and parse MTS7 (ISO/IEC 7816-4) BER-TLV structures — File Management Data ({@code 64}) and Application
+ * Related Data ({@code 6E}) — verifying exact byte output against recorded MTS7 card data and full round-trip parsing
+ * with {@link LenientTlvPullParser} in ISO/IEC 7816-4 mode ({@code paddingFF = true}).
  */
 
 public class Mts7TlvRoundTripTest {
@@ -46,11 +46,11 @@ public class Mts7TlvRoundTripTest {
 	private static final String RECORDED_FMD_HEX = "6429" + RECORDED_APP_DATA_HEX;
 
 	@Test
-	public void testWriteAndParseRecordedFileManagementData() {
-		TlvWriter writer = new TlvWriter();
-		writer.setPaddingFF(true);
+	public void testSerializeAndParseRecordedFileManagementData() {
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.setPaddingFF(true);
 
-		writer.begin(FILE_MANAGEMENT_TEMPLATE)
+		serializer.begin(FILE_MANAGEMENT_TEMPLATE)
 			.begin(APPLICATION_RELATED_DATA)
 				.write(APPLICATION_IDENTIFIER, RECORDED_AID)
 				.begin(SECURITY_SUPPORT_DATA)
@@ -64,7 +64,7 @@ public class Mts7TlvRoundTripTest {
 			.end()
 		.end();
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertEquals(RECORDED_FMD_HEX, HEX.formatHex(encoded));
 
 		// Parse back using LenientTlvPullParser configured for ISO/IEC 7816-4 (paddingFF = true)
@@ -94,11 +94,11 @@ public class Mts7TlvRoundTripTest {
 	}
 
 	@Test
-	public void testWriteAndParseGetDataApplicationRelatedDataAndWrapInFmd() {
+	public void testSerializeAndParseGetDataApplicationRelatedDataAndWrapInFmd() {
 		// Build 6E once (as returned by GET DATA 00 CA 00 6E)
-		TlvWriter appDataWriter = new TlvWriter();
-		appDataWriter.setPaddingFF(true);
-		appDataWriter.begin(APPLICATION_RELATED_DATA)
+		TlvSerializer appDataSerializer = new TlvSerializer();
+		appDataSerializer.setPaddingFF(true);
+		appDataSerializer.begin(APPLICATION_RELATED_DATA)
 			.write(APPLICATION_IDENTIFIER, RECORDED_AID)
 			.begin(SECURITY_SUPPORT_DATA)
 				.writeUnsignedInt(DIGITAL_SIGNATURE_COUNTER, 0x24, 3)
@@ -110,7 +110,7 @@ public class Mts7TlvRoundTripTest {
 			.end()
 		.end();
 
-		byte[] appDataBytes = appDataWriter.toByteArray();
+		byte[] appDataBytes = appDataSerializer.toByteArray();
 		assertEquals(RECORDED_APP_DATA_HEX, HEX.formatHex(appDataBytes));
 
 		// Parse directly as GET DATA response payload
@@ -123,18 +123,18 @@ public class Mts7TlvRoundTripTest {
 		assertFalse(getDataParser.isMalformed());
 
 		// Wrap the same buffer in 64 (File Management Data) without intermediate byte[] copy
-		TlvWriter fmdWriter = new TlvWriter();
-		fmdWriter.setPaddingFF(true);
-		fmdWriter.write(FILE_MANAGEMENT_TEMPLATE, appDataWriter);
-		assertEquals(RECORDED_FMD_HEX, HEX.formatHex(fmdWriter.toByteArray()));
+		TlvSerializer fmdSerializer = new TlvSerializer();
+		fmdSerializer.setPaddingFF(true);
+		fmdSerializer.write(FILE_MANAGEMENT_TEMPLATE, appDataSerializer);
+		assertEquals(RECORDED_FMD_HEX, HEX.formatHex(fmdSerializer.toByteArray()));
 	}
 
 	@Test
-	public void testWriteAndParseWithIso7816PaddingFF() {
-		TlvWriter writer = new TlvWriter();
-		writer.setPaddingFF(true);
+	public void testSerializeAndParseWithIso7816PaddingFF() {
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.setPaddingFF(true);
 
-		writer.writePadding(2)
+		serializer.writePadding(2)
 			.begin(FILE_MANAGEMENT_TEMPLATE)
 				.writePadding(1)
 				.begin(APPLICATION_RELATED_DATA)
@@ -158,7 +158,7 @@ public class Mts7TlvRoundTripTest {
 			.end()
 			.writePadding(2);
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertEquals((byte) 0xFF, encoded[0]);
 		assertEquals((byte) 0xFF, encoded[encoded.length - 1]);
 
@@ -177,24 +177,24 @@ public class Mts7TlvRoundTripTest {
 		assertFalse(parser.isMalformed());
 
 		// FF-prefixed tags are rejected in MTS7 ISO/IEC 7816-4 mode
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedByte(0xFF60, 0x01));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedByte(0xFF60, 0x01));
 	}
 
 	@ParameterizedTest
 	@ValueSource(ints = { 0x00, 0x03, 0x05, 0x0C, 0xFF })
 	public void testLifecycleStatusesAndMinimalStructures(int lifecycleStatus) {
-		TlvWriter writer = new TlvWriter();
-		writer.setPaddingFF(true);
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.setPaddingFF(true);
 
 		// Minimal 64 -> 6E -> 4F + 8A
-		writer.begin(FILE_MANAGEMENT_TEMPLATE)
+		serializer.begin(FILE_MANAGEMENT_TEMPLATE)
 			.begin(APPLICATION_RELATED_DATA)
 				.write(APPLICATION_IDENTIFIER, RECORDED_AID)
 				.writeUnsignedByte(LIFECYCLE_STATUS_BYTE, lifecycleStatus)
 			.end()
 		.end();
 
-		LenientTlvPullParser parser = new LenientTlvPullParser(writer.getBuffer(), 0, writer.size());
+		LenientTlvPullParser parser = new LenientTlvPullParser(serializer.getBuffer(), 0, serializer.size());
 		parser.setPaddingFF(true);
 
 		LenientTlvPullParser appData = parser.parseTagLengthValuePayload(FILE_MANAGEMENT_TEMPLATE)
@@ -211,34 +211,34 @@ public class Mts7TlvRoundTripTest {
 
 	@Test
 	public void testOptionalAndEmptyMts7Templates() {
-		TlvWriter writer = new TlvWriter();
-		writer.setPaddingFF(true);
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.setPaddingFF(true);
 
 		// AID only inside 6E
-		writer.begin(APPLICATION_RELATED_DATA)
+		serializer.begin(APPLICATION_RELATED_DATA)
 			.write(APPLICATION_IDENTIFIER, RECORDED_AID)
 		.end();
-		assertEquals("6E124F10A0000007810101000A0000175F96B61D", HEX.formatHex(writer.toByteArray()));
+		assertEquals("6E124F10A0000007810101000A0000175F96B61D", HEX.formatHex(serializer.toByteArray()));
 
 		// Empty 64 and empty 6E
-		writer.reset();
-		writer.writeEmpty(FILE_MANAGEMENT_TEMPLATE);
-		assertEquals("6400", HEX.formatHex(writer.toByteArray()));
+		serializer.reset();
+		serializer.writeEmpty(FILE_MANAGEMENT_TEMPLATE);
+		assertEquals("6400", HEX.formatHex(serializer.toByteArray()));
 
-		writer.reset();
-		writer.begin(APPLICATION_RELATED_DATA).end();
-		assertEquals("6E00", HEX.formatHex(writer.toByteArray()));
+		serializer.reset();
+		serializer.begin(APPLICATION_RELATED_DATA).end();
+		assertEquals("6E00", HEX.formatHex(serializer.toByteArray()));
 
 		// Empty lifecycle status (8A 00) inside 64 -> 6E
-		writer.reset();
-		writer.begin(FILE_MANAGEMENT_TEMPLATE)
+		serializer.reset();
+		serializer.begin(FILE_MANAGEMENT_TEMPLATE)
 			.begin(APPLICATION_RELATED_DATA)
 				.writeEmpty(LIFECYCLE_STATUS_BYTE)
 			.end()
 		.end();
-		assertEquals("64046E028A00", HEX.formatHex(writer.toByteArray()));
+		assertEquals("64046E028A00", HEX.formatHex(serializer.toByteArray()));
 
-		LenientTlvPullParser parser = new LenientTlvPullParser(writer.getBuffer(), 0, writer.size());
+		LenientTlvPullParser parser = new LenientTlvPullParser(serializer.getBuffer(), 0, serializer.size());
 		parser.setPaddingFF(true);
 		LenientTlvPullParser appData = parser.parseTagLengthValuePayload(FILE_MANAGEMENT_TEMPLATE)
 			.parseTagLengthValuePayload(APPLICATION_RELATED_DATA);

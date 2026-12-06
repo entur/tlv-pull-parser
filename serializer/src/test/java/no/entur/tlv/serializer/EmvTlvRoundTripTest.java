@@ -1,4 +1,4 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +20,7 @@ import no.entur.tlv.parser.TagLengthPullParser;
 import no.entur.tlv.utils.TlvPrettyPrinter;
 
 /**
- * Write and parse realistic EMV contact/contactless TLV structures — PPSE directory, Application FCI with PDOL, GET
+ * Serialize and parse realistic EMV contact/contactless TLV structures — PPSE directory, Application FCI with PDOL, GET
  * PROCESSING OPTIONS, READ RECORD (including CDOL1/CDOL2 and >127-byte certificates), GENERATE AC, and EMV contactless
  * kernel {@code FF}-prefixed tags — verifying full round-trips with {@link LenientTlvPullParser} and
  * {@link TagLengthPullParser}.
@@ -32,13 +32,13 @@ public class EmvTlvRoundTripTest {
 	private static final TlvPrettyPrinter PRETTY_PRINTER = TlvPrettyPrinter.newBuilder().build();
 
 	@Test
-	public void testWriteAndParsePpseSelectResponse() {
+	public void testSerializeAndParsePpseSelectResponse() {
 		byte[] ppseName = "2PAY.SYS.DDF01".getBytes(StandardCharsets.US_ASCII);
 		byte[] visaAid = HEX.parseHex("A0000000031010");
 		byte[] bankaxeptAid = HEX.parseHex("D5780000021010");
 
-		TlvWriter writer = new TlvWriter();
-		writer.begin(0x6F)
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.begin(0x6F)
 			.write(0x84, ppseName)
 			.begin(0xA5)
 				.begin(0xBF0C)
@@ -56,7 +56,7 @@ public class EmvTlvRoundTripTest {
 			.end()
 		.end();
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertCleanPrettyPrint(encoded);
 
 		LenientTlvPullParser parser = new LenientTlvPullParser(encoded);
@@ -96,10 +96,10 @@ public class EmvTlvRoundTripTest {
 	}
 
 	@Test
-	public void testWriteAndParseApplicationSelectFciWithPdol() {
+	public void testSerializeAndParseApplicationSelectFciWithPdol() {
 		byte[] bankaxeptAid = HEX.parseHex("D5780000021010");
 
-		TagLengthWriter pdol = new TagLengthWriter()
+		TagLengthSerializer pdol = new TagLengthSerializer()
 			.write(0x9F59, 3)
 			.write(0x9F5A, 1)
 			.write(0x9F02, 6)
@@ -108,8 +108,8 @@ public class EmvTlvRoundTripTest {
 			.write(0x9F37, 4)
 			.write(0x9F58, 1);
 
-		TlvWriter writer = new TlvWriter();
-		writer.begin(0x6F)
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.begin(0x6F)
 			.write(0x84, bankaxeptAid)
 			.begin(0xA5)
 				.write(0x50, "BankAxept".getBytes(StandardCharsets.US_ASCII))
@@ -119,7 +119,7 @@ public class EmvTlvRoundTripTest {
 			.end()
 		.end();
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertCleanPrettyPrint(encoded);
 
 		LenientTlvPullParser parser = new LenientTlvPullParser(encoded);
@@ -153,15 +153,15 @@ public class EmvTlvRoundTripTest {
 	}
 
 	@Test
-	public void testWriteAndParseGetProcessingOptionsAndReadRecordWithCertificateAndDols() {
+	public void testSerializeAndParseGetProcessingOptionsAndReadRecordWithCertificateAndDols() {
 		// 1. GET PROCESSING OPTIONS response (Format 2 template 77)
-		TlvWriter writer = new TlvWriter();
-		writer.begin(0x77)
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.begin(0x77)
 			.write(0x82, HEX.parseHex("1980"))
 			.write(0x94, HEX.parseHex("080101001001010120010200"))
 		.end();
 
-		byte[] gpoBytes = writer.toByteArray();
+		byte[] gpoBytes = serializer.toByteArray();
 		assertEquals("771282021980940C080101001001010120010200", HEX.formatHex(gpoBytes));
 		assertCleanPrettyPrint(gpoBytes);
 
@@ -176,7 +176,7 @@ public class EmvTlvRoundTripTest {
 
 		// 2. READ RECORD response (70) containing CDOL1, CDOL2, CVM list, and a 176-byte Issuer Public Key Certificate
 		//    (exercises long-form 0x81 length encoding for both primitive 90 and constructed template 70)
-		TagLengthWriter cdol1 = new TagLengthWriter()
+		TagLengthSerializer cdol1 = new TagLengthSerializer()
 			.write(0x9F02, 6)
 			.write(0x9F03, 6)
 			.write(0x9F1A, 2)
@@ -186,7 +186,7 @@ public class EmvTlvRoundTripTest {
 			.write(0x9C, 1)
 			.write(0x9F37, 4);
 
-		TagLengthWriter cdol2 = new TagLengthWriter()
+		TagLengthSerializer cdol2 = new TagLengthSerializer()
 			.write(0x91, 10)
 			.write(0x8A, 2)
 			.write(0x95, 5)
@@ -196,8 +196,8 @@ public class EmvTlvRoundTripTest {
 		byte[] issuerCert = new byte[176];
 		Arrays.fill(issuerCert, (byte) 0x5A);
 
-		writer.reset();
-		writer.begin(0x70)
+		serializer.reset();
+		serializer.begin(0x70)
 			.write(0x5A, HEX.parseHex("5413330089600011"))
 			.write(0x5F24, HEX.parseHex("281231"))
 			.write(0x5F28, HEX.parseHex("0578"))
@@ -209,7 +209,7 @@ public class EmvTlvRoundTripTest {
 			.write(0x90, issuerCert)
 		.end();
 
-		byte[] recordBytes = writer.toByteArray();
+		byte[] recordBytes = serializer.toByteArray();
 		// Enclosing 70 exceeds 127 bytes so length byte is 0x81 (or 0x82 if > 255)
 		assertEquals(0x70, recordBytes[0] & 0xFF);
 		assertTrue((recordBytes[1] & 0x80) != 0);
@@ -247,22 +247,22 @@ public class EmvTlvRoundTripTest {
 	}
 
 	@Test
-	public void testWriteAndParseGenerateAcAndContactlessKernelFFTags() {
+	public void testSerializeAndParseGenerateAcAndContactlessKernelFFTags() {
 		// 1. GENERATE AC response (77) with 128-byte Signed Dynamic Application Data (9F4B)
 		byte[] sdad = new byte[128];
 		for(int i = 0; i < sdad.length; i++) {
 			sdad[i] = (byte) i;
 		}
 
-		TlvWriter writer = new TlvWriter();
-		writer.begin(0x77)
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.begin(0x77)
 			.writeUnsignedByte(0x9F27, 0x40)
 			.writeUnsignedInt(0x9F36, 0x0042, 2)
 			.write(0x9F4B, sdad)
 			.write(0x9F10, HEX.parseHex("0110A00003220000000000000000000000FF"))
 		.end();
 
-		byte[] genAcBytes = writer.toByteArray();
+		byte[] genAcBytes = serializer.toByteArray();
 		assertCleanPrettyPrint(genAcBytes);
 
 		LenientTlvPullParser genAc = new LenientTlvPullParser(genAcBytes).parseTagLengthValuePayload(0x77);
@@ -279,9 +279,9 @@ public class EmvTlvRoundTripTest {
 
 		// 2. EMV Contactless Kernel tags starting with FF (FF8105 Data Record, FF8102 Tags To Write Before Gen AC)
 		//    with EMV 0x00 padding (default paddingFF = false). Note that 0xFF has bit 6 set (constructed).
-		writer.reset();
-		assertFalse(writer.isPaddingFF());
-		writer.writePadding(1)
+		serializer.reset();
+		assertFalse(serializer.isPaddingFF());
+		serializer.writePadding(1)
 			.begin(0xFF8105)
 				.write(0x5A, HEX.parseHex("5413330089600011"))
 				.write(0xDF8101, HEX.parseHex("010203"))
@@ -292,7 +292,7 @@ public class EmvTlvRoundTripTest {
 			.end()
 			.writePadding(1);
 
-		byte[] kernelBytes = writer.toByteArray();
+		byte[] kernelBytes = serializer.toByteArray();
 		assertCleanPrettyPrint(kernelBytes);
 
 		LenientTlvPullParser kernelParser = new LenientTlvPullParser(kernelBytes);

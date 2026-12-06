@@ -1,4 +1,4 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,8 +21,9 @@ import no.entur.tlv.parser.TagLengthPullParser;
 import no.entur.tlv.utils.TlvPrettyPrinter;
 
 /**
- * Parse every response from the recorded real EMV cards (shared with the {@code parser} module), re-encode every TLV
- * tree and DOL using {@link TlvWriter} and {@link TagLengthWriter}, and verify exact byte-for-byte round-trip equality.
+ * Parse every response from the recorded real EMV cards (shared with the {@code parser} module), re-serialize every TLV
+ * tree and DOL using {@link TlvSerializer} and {@link TagLengthSerializer}, and verify exact byte-for-byte round-trip
+ * equality.
  */
 
 public class EmvCardResponsesRoundTripTest {
@@ -39,8 +40,8 @@ public class EmvCardResponsesRoundTripTest {
 	@ParameterizedTest
 	@MethodSource("files")
 	public void testRoundTripRealEmvCardResponses(Path file) throws IOException {
-		TlvWriter tlvWriter = new TlvWriter();
-		TagLengthWriter dolWriter = new TagLengthWriter();
+		TlvSerializer tlvSerializer = new TlvSerializer();
+		TagLengthSerializer dolSerializer = new TagLengthSerializer();
 
 		int responseIndex = 0;
 		for(String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
@@ -54,21 +55,21 @@ public class EmvCardResponsesRoundTripTest {
 			LenientTlvPullParser parser = new LenientTlvPullParser();
 			parser.setResponseApduPayload(apdu);
 
-			tlvWriter.reset();
-			reencodeTlv(parser, 0, expectedPayload.length, tlvWriter, dolWriter);
+			tlvSerializer.reset();
+			reencodeTlv(parser, 0, expectedPayload.length, tlvSerializer, dolSerializer);
 			assertFalse(parser.isMalformed(), message);
 
-			byte[] encoded = tlvWriter.toByteArray();
+			byte[] encoded = tlvSerializer.toByteArray();
 			assertArrayEquals(expectedPayload, encoded, message);
 
-			// Pretty printer also accepts the re-encoded output cleanly
+			// Pretty printer also accepts the re-serialized output cleanly
 			String printed = PRETTY_PRINTER.tlv(encoded).toString();
 			assertFalse(printed.contains(TlvPrettyPrinter.MALFORMED_TAG), message);
 			assertFalse(printed.contains(TlvPrettyPrinter.MALFORMED_LENGTH), message);
 		}
 	}
 
-	private static void reencodeTlv(LenientTlvPullParser parser, int start, int limit, TlvWriter out, TagLengthWriter dolWriter) {
+	private static void reencodeTlv(LenientTlvPullParser parser, int start, int limit, TlvSerializer out, TagLengthSerializer dolSerializer) {
 		int cursor = start;
 		byte[] buffer = parser.getBuffer();
 
@@ -85,15 +86,15 @@ public class EmvCardResponsesRoundTripTest {
 			cursor = payloadOffset + payloadLength;
 
 			if(isTagLengthList(tag)) {
-				dolWriter.reset();
+				dolSerializer.reset();
 				TagLengthPullParser tlParser = parser.parseTagLengthPayload();
-				reencodeTagLengths(tlParser, payloadOffset, cursor, dolWriter);
+				reencodeTagLengths(tlParser, payloadOffset, cursor, dolSerializer);
 				assertFalse(tlParser.isMalformed());
-				out.write(tag, dolWriter);
+				out.write(tag, dolSerializer);
 			} else if(isConstructed(tag)) {
 				out.begin(tag);
 				LenientTlvPullParser child = parser.parseTagLengthValuePayload();
-				reencodeTlv(child, payloadOffset, cursor, out, dolWriter);
+				reencodeTlv(child, payloadOffset, cursor, out, dolSerializer);
 				assertFalse(child.isMalformed());
 				out.end();
 			} else {
@@ -111,7 +112,7 @@ public class EmvCardResponsesRoundTripTest {
 		}
 	}
 
-	private static void reencodeTagLengths(TagLengthPullParser parser, int start, int limit, TagLengthWriter out) {
+	private static void reencodeTagLengths(TagLengthPullParser parser, int start, int limit, TagLengthSerializer out) {
 		int tag;
 		while((tag = parser.nextTag()) != -1) {
 			out.write(tag, parser.getLength());

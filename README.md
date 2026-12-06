@@ -1,12 +1,12 @@
 # tlv-pull-parser
-This project hosts a TLV parser, a TLV writer, and utilities for working with TLV content from smart cards. 
+This project hosts a TLV parser, a TLV serializer, and utilities for working with TLV content from smart cards. 
 
  * Efficient TLV pull-parser (`parser`)
    * reusable instances
    * minimal/zero object creation
    * simple drill-down support 
      * code structure mirrors TLV data structure
- * Reusable BER-TLV writer (`writer`)
+ * Reusable BER-TLV serializer (`serializer`)
    * single growable buffer with nested tag support
    * zero runtime dependencies
  * Customizable TLV pretty-printer (`utilities`)
@@ -93,30 +93,30 @@ The pretty-printer also prints data which the parsers do not return, as it is ma
 where the parsers stop with `[malformed tag]` or `[malformed length]`. For example, it goes on after a tag of more than 4 bytes, 
 and prints the content of a constructed data object of indefinite length up to its end-of-contents.
 
-## Writing TLV
-Create a reusable `TlvWriter` (module `writer`) to encode definite-form BER-TLV into a single growable buffer, or
-`TagLengthWriter` for tag-length lists (such as EMV PDOL/CDOL):
+## Serializing TLV
+Create a reusable `TlvSerializer` (module `serializer`) to serialize definite-form BER-TLV into a single growable
+buffer, or `TagLengthSerializer` for tag-length lists (such as EMV PDOL/CDOL):
 
 ```java
-TlvWriter writer = new TlvWriter();
-writer.begin(0x6E)
+TlvSerializer serializer = new TlvSerializer();
+serializer.begin(0x6E)
     .begin(0x7A)
         .writeUnsignedInt(0x93, 0x24, 3)
     .end()
     .writeUnsignedByte(0x8A, 0x05)
 .end();
-byte[] encoded = writer.toByteArray();
+byte[] encoded = serializer.toByteArray();
 ```
 
 ```java
-TagLengthWriter pdol = new TagLengthWriter()
+TagLengthSerializer pdol = new TagLengthSerializer()
     .write(0x9F02, 6)
     .write(0x9F1A, 2);
-writer.reset();
-writer.write(0x9F38, pdol);
+serializer.reset();
+serializer.write(0x9F38, pdol);
 ```
 
-Both writers support `setPaddingFF(true)` for ISO/IEC 7816-4 mode (rejects `FF`-prefixed tags and emits `FF` in
+Both serializers support `setPaddingFF(true)` for ISO/IEC 7816-4 mode (rejects `FF`-prefixed tags and emits `FF` in
 `writePadding(int)`), and `reset()` to reuse the backing buffer.
 
 # Release

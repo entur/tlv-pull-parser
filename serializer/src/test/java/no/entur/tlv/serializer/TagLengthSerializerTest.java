@@ -1,4 +1,4 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,11 +27,11 @@ import no.entur.tlv.parser.LenientTlvPullParser;
 import no.entur.tlv.parser.TagLengthPullParser;
 
 /**
- * Tests for {@link TagLengthWriter}, including round-trips through {@link TagLengthPullParser} and
+ * Tests for {@link TagLengthSerializer}, including round-trips through {@link TagLengthPullParser} and
  * {@link LenientTlvPullParser#parseTagLengthPayload()}.
  */
 
-public class TagLengthWriterTest {
+public class TagLengthSerializerTest {
 
 	@ParameterizedTest
 	@CsvSource({
@@ -57,10 +57,10 @@ public class TagLengthWriterTest {
 	public void testValidTagsRoundTrip(String tagHex) {
 		int tag = Integer.parseUnsignedInt(tagHex, 16);
 
-		TagLengthWriter writer = new TagLengthWriter();
-		writer.write(tag, 6);
+		TagLengthSerializer serializer = new TagLengthSerializer();
+		serializer.write(tag, 6);
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertArrayEquals(HexFormat.of().parseHex(tagHex + "06"), encoded);
 
 		TagLengthPullParser parser = new TagLengthPullParser(encoded);
@@ -86,13 +86,13 @@ public class TagLengthWriterTest {
 	})
 	public void testInvalidTagsRejectedWithoutMutatingBuffer(String tagHex) {
 		int tag = Integer.parseUnsignedInt(tagHex, 16);
-		TagLengthWriter writer = new TagLengthWriter();
-		writer.write(0x95, 5);
-		int sizeBefore = writer.size();
+		TagLengthSerializer serializer = new TagLengthSerializer();
+		serializer.write(0x95, 5);
+		int sizeBefore = serializer.size();
 
-		assertThrows(IllegalArgumentException.class, () -> writer.write(tag, 1));
-		assertEquals(sizeBefore, writer.size());
-		assertArrayEquals(HexFormat.of().parseHex("9505"), writer.toByteArray());
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(tag, 1));
+		assertEquals(sizeBefore, serializer.size());
+		assertArrayEquals(HexFormat.of().parseHex("9505"), serializer.toByteArray());
 	}
 
 	@ParameterizedTest
@@ -111,11 +111,11 @@ public class TagLengthWriterTest {
 		"2147483647, 847FFFFFFF"
 	})
 	public void testAllDefiniteFormLengthBoundariesRoundTrip(int declaredLength, String expectedLengthHex) {
-		TagLengthWriter writer = new TagLengthWriter();
-		writer.write(0x9F03, declaredLength)
+		TagLengthSerializer serializer = new TagLengthSerializer();
+		serializer.write(0x9F03, declaredLength)
 			.write(0x9F1A, 2);
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertArrayEquals(HexFormat.of().parseHex("9F03" + expectedLengthHex + "9F1A02"), encoded);
 
 		TagLengthPullParser parser = new TagLengthPullParser(encoded);
@@ -132,14 +132,14 @@ public class TagLengthWriterTest {
 		List<ITag> tags = getAllEmvTags();
 		assertFalse(tags.isEmpty());
 
-		TagLengthWriter writer = TagLengthWriter.newInstance();
+		TagLengthSerializer serializer = TagLengthSerializer.newInstance();
 		int counter = 0;
 		for(ITag iTag : tags) {
-			writer.write(toTag(iTag.getTagBytes()), counter++);
+			serializer.write(toTag(iTag.getTagBytes()), counter++);
 		}
 
 		// Parse directly from backing buffer without copying
-		TagLengthPullParser parser = new TagLengthPullParser(writer.getBuffer(), 0, writer.size());
+		TagLengthPullParser parser = new TagLengthPullParser(serializer.getBuffer(), 0, serializer.size());
 		counter = 0;
 		for(ITag iTag : tags) {
 			assertEquals(toTag(iTag.getTagBytes()), parser.nextTag(), iTag.toString());
@@ -151,18 +151,18 @@ public class TagLengthWriterTest {
 
 	@Test
 	public void testPaddingFFOptionMatchesParser() {
-		TagLengthWriter writer = TagLengthWriter.newInstance();
-		assertFalse(writer.isPaddingFF());
+		TagLengthSerializer serializer = TagLengthSerializer.newInstance();
+		assertFalse(serializer.isPaddingFF());
 
 		// EMV default: FF-prefixed tags allowed, writePadding emits 0x00
-		writer.writePadding(1)
+		serializer.writePadding(1)
 			.write(0x9F02, 6)
 			.writePadding(2)
 			.write(0xFF8105, 32)
 			.write(0xFF60, 2)
 			.writePadding(1);
 
-		byte[] emvBytes = writer.toByteArray();
+		byte[] emvBytes = serializer.toByteArray();
 		assertArrayEquals(HexFormat.of().parseHex("00" + "9F0206" + "0000" + "FF810520" + "FF6002" + "00"), emvBytes);
 
 		TagLengthPullParser emvParser = new TagLengthPullParser(emvBytes);
@@ -176,22 +176,22 @@ public class TagLengthWriterTest {
 		assertFalse(emvParser.isMalformed());
 
 		// ISO/IEC 7816-4 mode: FF-prefixed tags rejected, FF in non-first byte still allowed, writePadding emits 0xFF
-		writer.setPaddingFF(true);
-		writer.reset();
-		assertTrue(writer.isPaddingFF());
+		serializer.setPaddingFF(true);
+		serializer.reset();
+		assertTrue(serializer.isPaddingFF());
 
-		assertThrows(IllegalArgumentException.class, () -> writer.write(0xFF60, 2));
-		assertThrows(IllegalArgumentException.class, () -> writer.write(0xFF8105, 32));
-		assertThrows(IllegalArgumentException.class, () -> writer.write(0xFFFFFF7F, 1));
-		assertEquals(0, writer.size());
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(0xFF60, 2));
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(0xFF8105, 32));
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(0xFFFFFF7F, 1));
+		assertEquals(0, serializer.size());
 
-		writer.writePadding(1)
+		serializer.writePadding(1)
 			.write(0x9F02, 6)
 			.writePadding(2)
 			.write(0x9FFF01, 4)
 			.writePadding(1);
 
-		byte[] isoBytes = writer.toByteArray();
+		byte[] isoBytes = serializer.toByteArray();
 		assertArrayEquals(HexFormat.of().parseHex("FF" + "9F0206" + "FFFF" + "9FFF0104" + "FF"), isoBytes);
 
 		TagLengthPullParser isoParser = new TagLengthPullParser(isoBytes);
@@ -204,21 +204,21 @@ public class TagLengthWriterTest {
 		assertFalse(isoParser.isMalformed());
 
 		// paddingFF can be unset again
-		writer.setPaddingFF(false);
-		writer.reset();
-		writer.write(0xFF60, 1);
-		assertArrayEquals(HexFormat.of().parseHex("FF6001"), writer.toByteArray());
+		serializer.setPaddingFF(false);
+		serializer.reset();
+		serializer.write(0xFF60, 1);
+		assertArrayEquals(HexFormat.of().parseHex("FF6001"), serializer.toByteArray());
 	}
 
 	@Test
-	public void testEmbeddedInTlvWriterMatchesParseTagLengthPayload() {
-		TagLengthWriter pdol = new TagLengthWriter()
+	public void testEmbeddedInTlvSerializerMatchesParseTagLengthPayload() {
+		TagLengthSerializer pdol = new TagLengthSerializer()
 			.write(0x9F02, 6)
 			.write(0x9F1A, 2)
 			.write(0x95, 5)
 			.write(0x5F2A, 2);
 
-		TlvWriter tlv = new TlvWriter();
+		TlvSerializer tlv = new TlvSerializer();
 		tlv.begin(0xA5)
 			.write(0x9F38, pdol)
 			.write(0x50, new byte[] { 'T', 'E', 'S', 'T' })
@@ -247,40 +247,40 @@ public class TagLengthWriterTest {
 
 	@Test
 	public void testReuseStreamsRawAndErrorValidation() throws IOException {
-		assertThrows(IllegalArgumentException.class, () -> new TagLengthWriter(-1));
+		assertThrows(IllegalArgumentException.class, () -> new TagLengthSerializer(-1));
 
-		TagLengthWriter writer = new TagLengthWriter(16);
-		byte[] initialBuffer = writer.getBuffer();
+		TagLengthSerializer serializer = new TagLengthSerializer(16);
+		byte[] initialBuffer = serializer.getBuffer();
 
-		assertThrows(IllegalArgumentException.class, () -> writer.write(0x95, -1));
-		assertThrows(IllegalArgumentException.class, () -> writer.writePadding(-1));
-		assertThrows(NullPointerException.class, () -> writer.writeRaw(null));
-		assertThrows(NullPointerException.class, () -> writer.writeRaw(null, 0, 0));
-		assertThrows(IndexOutOfBoundsException.class, () -> writer.writeRaw(new byte[2], 1, 2));
-		assertThrows(NullPointerException.class, () -> writer.writeTo((ByteArrayOutputStream) null));
-		assertThrows(NullPointerException.class, () -> writer.writeTo((OutputStream) null));
-		assertEquals(0, writer.size());
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(0x95, -1));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writePadding(-1));
+		assertThrows(NullPointerException.class, () -> serializer.writeRaw(null));
+		assertThrows(NullPointerException.class, () -> serializer.writeRaw(null, 0, 0));
+		assertThrows(IndexOutOfBoundsException.class, () -> serializer.writeRaw(new byte[2], 1, 2));
+		assertThrows(NullPointerException.class, () -> serializer.writeTo((ByteArrayOutputStream) null));
+		assertThrows(NullPointerException.class, () -> serializer.writeTo((OutputStream) null));
+		assertEquals(0, serializer.size());
 
-		writer.write(0x9F02, 6)
+		serializer.write(0x9F02, 6)
 			.writeRaw(HexFormat.of().parseHex("9505"))
 			.writeRaw(HexFormat.of().parseHex("009A0300"), 1, 2);
 
 		byte[] expected = HexFormat.of().parseHex("9F0206" + "9505" + "9A03");
-		assertArrayEquals(expected, writer.toByteArray());
-		assertSame(initialBuffer, writer.getBuffer());
+		assertArrayEquals(expected, serializer.toByteArray());
+		assertSame(initialBuffer, serializer.getBuffer());
 
 		ByteArrayOutputStream baos = new ByteArrayOutputStream();
-		writer.writeTo(baos);
+		serializer.writeTo(baos);
 		assertArrayEquals(expected, baos.toByteArray());
 
 		ByteArrayOutputStream os = new ByteArrayOutputStream();
-		writer.writeTo((OutputStream) os);
+		serializer.writeTo((OutputStream) os);
 		assertArrayEquals(expected, os.toByteArray());
 
-		writer.reset();
-		assertEquals(0, writer.size());
-		assertArrayEquals(new byte[0], writer.toByteArray());
-		assertSame(initialBuffer, writer.getBuffer());
+		serializer.reset();
+		assertEquals(0, serializer.size());
+		assertArrayEquals(new byte[0], serializer.toByteArray());
+		assertSame(initialBuffer, serializer.getBuffer());
 	}
 
 	private static List<ITag> getAllEmvTags() {

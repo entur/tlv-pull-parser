@@ -1,4 +1,4 @@
-package no.entur.tlv.writer;
+package no.entur.tlv.serializer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,11 +27,11 @@ import no.entur.tlv.parser.LenientTlvPullParser;
 import no.entur.tlv.utils.TlvPrettyPrinter;
 
 /**
- * Tests for {@link TlvWriter}, including round-trips through {@link LenientTlvPullParser} and
+ * Tests for {@link TlvSerializer}, including round-trips through {@link LenientTlvPullParser} and
  * {@link TlvPrettyPrinter}.
  */
 
-public class TlvWriterTest {
+public class TlvSerializerTest {
 
 	// tag validation and round-trip (1 to 4 bytes, including negative 4-byte ints)
 
@@ -62,10 +62,10 @@ public class TlvWriterTest {
 		int tag = Integer.parseUnsignedInt(tagHex, 16);
 		byte[] payload = HexFormat.of().parseHex("CAFE");
 
-		TlvWriter writer = new TlvWriter();
-		writer.write(tag, payload);
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.write(tag, payload);
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertArrayEquals(HexFormat.of().parseHex(tagHex + "02CAFE"), encoded);
 
 		LenientTlvPullParser parser = new LenientTlvPullParser(encoded);
@@ -101,36 +101,36 @@ public class TlvWriterTest {
 	})
 	public void testInvalidTagsRejectedWithoutMutatingBuffer(String tagHex) {
 		int tag = Integer.parseUnsignedInt(tagHex, 16);
-		TlvWriter writer = new TlvWriter();
-		writer.writeEmpty(0x5A);
-		int sizeBefore = writer.size();
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.writeEmpty(0x5A);
+		int sizeBefore = serializer.size();
 
-		assertThrows(IllegalArgumentException.class, () -> writer.writeEmpty(tag));
-		assertThrows(IllegalArgumentException.class, () -> writer.write(tag, new byte[] { 0x01 }));
-		assertThrows(IllegalArgumentException.class, () -> writer.begin(tag));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedByte(tag, 1));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedInt(tag, 1));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedLong(tag, 1L));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeEmpty(tag));
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(tag, new byte[] { 0x01 }));
+		assertThrows(IllegalArgumentException.class, () -> serializer.begin(tag));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedByte(tag, 1));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedInt(tag, 1));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedLong(tag, 1L));
 
-		assertEquals(sizeBefore, writer.size());
-		assertEquals(0, writer.getDepth());
-		assertArrayEquals(HexFormat.of().parseHex("5A00"), writer.toByteArray());
+		assertEquals(sizeBefore, serializer.size());
+		assertEquals(0, serializer.getDepth());
+		assertArrayEquals(HexFormat.of().parseHex("5A00"), serializer.toByteArray());
 	}
 
 	// FF padding option (EMV vs ISO/IEC 7816-4)
 
 	@Test
 	public void testPaddingFFOptionMatchesParser() {
-		TlvWriter writer = TlvWriter.newInstance();
-		assertFalse(writer.isPaddingFF());
+		TlvSerializer serializer = TlvSerializer.newInstance();
+		assertFalse(serializer.isPaddingFF());
 
 		// EMV default: FF-prefixed tags allowed, writePadding emits 0x00
-		writer.writePadding(2)
+		serializer.writePadding(2)
 			.write(0xFF60, new byte[] { 0x11 })
 			.write(0xFF8105, new byte[] { 0x22 })
 			.writePadding(1);
 
-		byte[] emvBytes = writer.toByteArray();
+		byte[] emvBytes = serializer.toByteArray();
 		assertArrayEquals(HexFormat.of().parseHex("0000" + "FF600111" + "FF81050122" + "00"), emvBytes);
 
 		LenientTlvPullParser emvParser = new LenientTlvPullParser(emvBytes);
@@ -142,16 +142,16 @@ public class TlvWriterTest {
 		assertFalse(emvParser.isMalformed());
 
 		// ISO/IEC 7816-4 mode: FF-prefixed tags rejected, writePadding emits 0xFF, setting survives reset()
-		writer.setPaddingFF(true);
-		writer.reset();
-		assertTrue(writer.isPaddingFF());
+		serializer.setPaddingFF(true);
+		serializer.reset();
+		assertTrue(serializer.isPaddingFF());
 
-		assertThrows(IllegalArgumentException.class, () -> writer.write(0xFF60, new byte[] { 0x11 }));
-		assertThrows(IllegalArgumentException.class, () -> writer.write(0xFF8105, new byte[] { 0x22 }));
-		assertThrows(IllegalArgumentException.class, () -> writer.begin(0xFFFFFF7F));
-		assertEquals(0, writer.size());
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(0xFF60, new byte[] { 0x11 }));
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(0xFF8105, new byte[] { 0x22 }));
+		assertThrows(IllegalArgumentException.class, () -> serializer.begin(0xFFFFFF7F));
+		assertEquals(0, serializer.size());
 
-		writer.writePadding(2)
+		serializer.writePadding(2)
 			.begin(0x6E)
 				.writePadding(1)
 				.write(0x5A, new byte[] { 0x33 })
@@ -159,7 +159,7 @@ public class TlvWriterTest {
 			.end()
 			.writePadding(2);
 
-		byte[] isoBytes = writer.toByteArray();
+		byte[] isoBytes = serializer.toByteArray();
 		assertArrayEquals(HexFormat.of().parseHex("FFFF" + "6E05" + "FF" + "5A0133" + "FF" + "FFFF"), isoBytes);
 
 		LenientTlvPullParser isoParser = new LenientTlvPullParser(isoBytes);
@@ -194,9 +194,9 @@ public class TlvWriterTest {
 		}
 
 		// leaf write
-		TlvWriter leafWriter = new TlvWriter(0);
-		leafWriter.write(0x9F02, payload);
-		byte[] leafEncoded = leafWriter.toByteArray();
+		TlvSerializer leafSerializer = new TlvSerializer(0);
+		leafSerializer.write(0x9F02, payload);
+		byte[] leafEncoded = leafSerializer.toByteArray();
 
 		byte[] expectedHeader = HexFormat.of().parseHex("9F02" + expectedLengthHex);
 		assertEquals(expectedHeader.length + payloadLength, leafEncoded.length);
@@ -209,11 +209,11 @@ public class TlvWriterTest {
 		assertFalse(leafParser.isMalformed());
 
 		// begin() / end() back-patching across the same length boundaries
-		TlvWriter nestedWriter = new TlvWriter(0);
-		nestedWriter.begin(0x9F02)
+		TlvSerializer nestedSerializer = new TlvSerializer(0);
+		nestedSerializer.begin(0x9F02)
 			.writeRaw(payload)
 			.end();
-		assertArrayEquals(leafEncoded, nestedWriter.toByteArray());
+		assertArrayEquals(leafEncoded, nestedSerializer.toByteArray());
 	}
 
 	// nested constructed structures (including multi-level shifts >= 128 bytes and deep nesting > 8)
@@ -225,15 +225,15 @@ public class TlvWriterTest {
 			bigPayload[i] = (byte) (0xA0 + (i & 0x0F));
 		}
 
-		TlvWriter writer = new TlvWriter();
-		writer.begin(0x6E)
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.begin(0x6E)
 			.begin(0x7A)
 				.write(0x5A, bigPayload) // 1 + 2 + 200 = 203 bytes inside 7A -> 7A shifts by 1 (total 206)
 			.end()
 			.writeUnsignedByte(0x8A, 0x05) // + 3 bytes -> 209 bytes inside 6E -> 6E shifts by 1
 		.end();
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		// 6E 81 D1 (3) + 7A 81 CB (3) + 5A 81 C8 (3) + 200 + 8A 01 05 (3) = 212 bytes
 		assertEquals(212, encoded.length);
 		assertEquals(0x6E, encoded[0] & 0xFF);
@@ -262,18 +262,18 @@ public class TlvWriterTest {
 	@Test
 	public void testDeepNestingGrowsFrameStack() {
 		int levels = 20;
-		TlvWriter writer = new TlvWriter();
+		TlvSerializer serializer = new TlvSerializer();
 		for(int i = 0; i < levels; i++) {
-			writer.begin(0x6F);
-			assertEquals(i + 1, writer.getDepth());
+			serializer.begin(0x6F);
+			assertEquals(i + 1, serializer.getDepth());
 		}
-		writer.writeEmpty(0x5A);
+		serializer.writeEmpty(0x5A);
 		for(int i = levels - 1; i >= 0; i--) {
-			writer.end();
-			assertEquals(i, writer.getDepth());
+			serializer.end();
+			assertEquals(i, serializer.getDepth());
 		}
 
-		LenientTlvPullParser parser = new LenientTlvPullParser(writer.toByteArray());
+		LenientTlvPullParser parser = new LenientTlvPullParser(serializer.toByteArray());
 		for(int i = 0; i < levels; i++) {
 			assertEquals(0x6F, parser.nextTag());
 			parser = parser.parseTagLengthValuePayload();
@@ -286,8 +286,8 @@ public class TlvWriterTest {
 
 	@Test
 	public void testConstructedApplicationRelatedDataAndPrettyPrinter() {
-		TlvWriter writer = new TlvWriter();
-		writer.begin(0x6E)
+		TlvSerializer serializer = new TlvSerializer();
+		serializer.begin(0x6E)
 			.begin(0x7A)
 				.writeUnsignedInt(0x93, 0x24, 3)
 			.end()
@@ -298,7 +298,7 @@ public class TlvWriterTest {
 			.end()
 		.end();
 
-		byte[] encoded = writer.toByteArray();
+		byte[] encoded = serializer.toByteArray();
 		assertArrayEquals(
 			HexFormat.of().parseHex("6E15" + "7A059303000024" + "8A0105" + "7F66080202010502020102"),
 			encoded);
@@ -312,9 +312,9 @@ public class TlvWriterTest {
 	// unsigned integer helpers
 
 	@Test
-	public void testUnsignedIntegerWriters() {
-		TlvWriter writer = new TlvWriter();
-		writer
+	public void testUnsignedIntegerSerializers() {
+		TlvSerializer serializer = new TlvSerializer();
+		serializer
 			.writeUnsignedByte(0x8A, 0)
 			.writeUnsignedByte(0x8A, 255)
 			.writeUnsignedInt(0x93, 0)
@@ -344,28 +344,28 @@ public class TlvWriterTest {
 			+ "9F0204FFFFFFFF"
 			+ "9F02087FFFFFFFFFFFFFFF"
 			+ "9F0204FFFFFFFF"
-			+ "9F0206000000001234"), writer.toByteArray());
+			+ "9F0206000000001234"), serializer.toByteArray());
 	}
 
 	@Test
 	public void testUnsignedIntegerValidationErrors() {
-		TlvWriter writer = new TlvWriter();
+		TlvSerializer serializer = new TlvSerializer();
 
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedByte(0x8A, -1));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedByte(0x8A, 256));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedByte(0x8A, -1));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedByte(0x8A, 256));
 
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedInt(0x93, -1));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedInt(0x93, -1, 4));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedInt(0x93, 0, 0));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedInt(0x93, 0x100, 1));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedInt(0x93, 0x10000, 2));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedInt(0x93, -1));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedInt(0x93, -1, 4));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedInt(0x93, 0, 0));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedInt(0x93, 0x100, 1));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedInt(0x93, 0x10000, 2));
 
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedLong(0x93, -1L));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedLong(0x93, -1L, 8));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedLong(0x93, 0L, 0));
-		assertThrows(IllegalArgumentException.class, () -> writer.writeUnsignedLong(0x93, 0x100000000L, 4));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedLong(0x93, -1L));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedLong(0x93, -1L, 8));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedLong(0x93, 0L, 0));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writeUnsignedLong(0x93, 0x100000000L, 4));
 
-		assertEquals(0, writer.size());
+		assertEquals(0, serializer.size());
 	}
 
 	// slices, raw bytes, reuse, streams, error states
@@ -374,101 +374,101 @@ public class TlvWriterTest {
 	public void testSliceRawReuseAndStreamOutput() throws IOException {
 		byte[] src = HexFormat.of().parseHex("001122334455");
 
-		TlvWriter writer = new TlvWriter(16);
-		byte[] initialBuffer = writer.getBuffer();
+		TlvSerializer serializer = new TlvSerializer(16);
+		byte[] initialBuffer = serializer.getBuffer();
 
-		writer.write(0x5A, src, 2, 3)
+		serializer.write(0x5A, src, 2, 3)
 			.write(0x5B, src, src.length, 0)
 			.writeRaw(HexFormat.of().parseHex("5C01AA"));
 
 		byte[] expected1 = HexFormat.of().parseHex("5A03223344" + "5B00" + "5C01AA");
-		assertEquals(expected1.length, writer.size());
-		assertArrayEquals(expected1, writer.toByteArray());
-		assertSame(initialBuffer, writer.getBuffer());
+		assertEquals(expected1.length, serializer.size());
+		assertArrayEquals(expected1, serializer.toByteArray());
+		assertSame(initialBuffer, serializer.getBuffer());
 
 		ByteArrayOutputStream baos = new ByteArrayOutputStream();
-		writer.writeTo(baos);
+		serializer.writeTo(baos);
 		assertArrayEquals(expected1, baos.toByteArray());
 
 		ByteArrayOutputStream os = new ByteArrayOutputStream();
-		writer.writeTo((OutputStream) os);
+		serializer.writeTo((OutputStream) os);
 		assertArrayEquals(expected1, os.toByteArray());
 
 		// reuse backing buffer via reset()
-		writer.reset();
-		assertEquals(0, writer.size());
-		assertEquals(0, writer.getDepth());
-		writer.writeEmpty(0x8A);
-		assertArrayEquals(HexFormat.of().parseHex("8A00"), writer.toByteArray());
-		assertSame(initialBuffer, writer.getBuffer());
+		serializer.reset();
+		assertEquals(0, serializer.size());
+		assertEquals(0, serializer.getDepth());
+		serializer.writeEmpty(0x8A);
+		assertArrayEquals(HexFormat.of().parseHex("8A00"), serializer.toByteArray());
+		assertSame(initialBuffer, serializer.getBuffer());
 
-		// writeTo on empty writer writes nothing
-		writer.reset();
+		// writeTo on empty serializer writes nothing
+		serializer.reset();
 		ByteArrayOutputStream emptyOut = new ByteArrayOutputStream();
-		writer.writeTo(emptyOut);
-		writer.writeTo((OutputStream) emptyOut);
+		serializer.writeTo(emptyOut);
+		serializer.writeTo((OutputStream) emptyOut);
 		assertEquals(0, emptyOut.size());
 	}
 
 	@Test
 	public void testBoundsNullAndStateValidation() {
-		assertThrows(IllegalArgumentException.class, () -> new TlvWriter(-1));
+		assertThrows(IllegalArgumentException.class, () -> new TlvSerializer(-1));
 
-		TlvWriter writer = new TlvWriter();
+		TlvSerializer serializer = new TlvSerializer();
 		byte[] bytes = new byte[] { 0x01, 0x02, 0x03 };
 
 		// null checks
-		assertThrows(NullPointerException.class, () -> writer.write(0x5A, (byte[]) null));
-		assertThrows(NullPointerException.class, () -> writer.write(0x5A, (TlvWriter) null));
-		assertThrows(NullPointerException.class, () -> writer.write(0x5A, (TagLengthWriter) null));
-		assertThrows(NullPointerException.class, () -> writer.write(0x5A, null, 0, 0));
-		assertThrows(NullPointerException.class, () -> writer.writeRaw(null));
-		assertThrows(NullPointerException.class, () -> writer.writeRaw(null, 0, 0));
-		assertThrows(NullPointerException.class, () -> writer.writeTo((ByteArrayOutputStream) null));
-		assertThrows(NullPointerException.class, () -> writer.writeTo((OutputStream) null));
+		assertThrows(NullPointerException.class, () -> serializer.write(0x5A, (byte[]) null));
+		assertThrows(NullPointerException.class, () -> serializer.write(0x5A, (TlvSerializer) null));
+		assertThrows(NullPointerException.class, () -> serializer.write(0x5A, (TagLengthSerializer) null));
+		assertThrows(NullPointerException.class, () -> serializer.write(0x5A, null, 0, 0));
+		assertThrows(NullPointerException.class, () -> serializer.writeRaw(null));
+		assertThrows(NullPointerException.class, () -> serializer.writeRaw(null, 0, 0));
+		assertThrows(NullPointerException.class, () -> serializer.writeTo((ByteArrayOutputStream) null));
+		assertThrows(NullPointerException.class, () -> serializer.writeTo((OutputStream) null));
 
-		// self-write and unclosed child writer
-		assertThrows(IllegalArgumentException.class, () -> writer.write(0x6E, writer));
-		TlvWriter unclosedChild = new TlvWriter().begin(0x70);
-		assertThrows(IllegalStateException.class, () -> writer.write(0x6E, unclosedChild));
-		assertEquals(0, writer.size());
+		// self-write and unclosed child serializer
+		assertThrows(IllegalArgumentException.class, () -> serializer.write(0x6E, serializer));
+		TlvSerializer unclosedChild = new TlvSerializer().begin(0x70);
+		assertThrows(IllegalStateException.class, () -> serializer.write(0x6E, unclosedChild));
+		assertEquals(0, serializer.size());
 
 		// negative padding
-		assertThrows(IllegalArgumentException.class, () -> writer.writePadding(-1));
+		assertThrows(IllegalArgumentException.class, () -> serializer.writePadding(-1));
 
 		// out-of-bounds slices (including int overflow)
-		assertThrows(IndexOutOfBoundsException.class, () -> writer.write(0x5A, bytes, -1, 1));
-		assertThrows(IndexOutOfBoundsException.class, () -> writer.write(0x5A, bytes, 0, -1));
-		assertThrows(IndexOutOfBoundsException.class, () -> writer.write(0x5A, bytes, 2, 2));
-		assertThrows(IndexOutOfBoundsException.class, () -> writer.write(0x5A, bytes, 4, 0));
-		assertThrows(IndexOutOfBoundsException.class, () -> writer.write(0x5A, bytes, 1, Integer.MAX_VALUE));
-		assertThrows(IndexOutOfBoundsException.class, () -> writer.writeRaw(bytes, 2, 2));
+		assertThrows(IndexOutOfBoundsException.class, () -> serializer.write(0x5A, bytes, -1, 1));
+		assertThrows(IndexOutOfBoundsException.class, () -> serializer.write(0x5A, bytes, 0, -1));
+		assertThrows(IndexOutOfBoundsException.class, () -> serializer.write(0x5A, bytes, 2, 2));
+		assertThrows(IndexOutOfBoundsException.class, () -> serializer.write(0x5A, bytes, 4, 0));
+		assertThrows(IndexOutOfBoundsException.class, () -> serializer.write(0x5A, bytes, 1, Integer.MAX_VALUE));
+		assertThrows(IndexOutOfBoundsException.class, () -> serializer.writeRaw(bytes, 2, 2));
 
 		// end() with no open tag
-		assertThrows(IllegalStateException.class, writer::end);
+		assertThrows(IllegalStateException.class, serializer::end);
 
 		// unclosed begin() blocks output extraction until closed or reset
-		writer.begin(0x6E).writeEmpty(0x5A);
-		assertThrows(IllegalStateException.class, writer::toByteArray);
-		assertThrows(IllegalStateException.class, writer::getBuffer);
-		assertThrows(IllegalStateException.class, () -> writer.writeTo(new ByteArrayOutputStream()));
-		assertThrows(IllegalStateException.class, () -> writer.writeTo((OutputStream) new ByteArrayOutputStream()));
+		serializer.begin(0x6E).writeEmpty(0x5A);
+		assertThrows(IllegalStateException.class, serializer::toByteArray);
+		assertThrows(IllegalStateException.class, serializer::getBuffer);
+		assertThrows(IllegalStateException.class, () -> serializer.writeTo(new ByteArrayOutputStream()));
+		assertThrows(IllegalStateException.class, () -> serializer.writeTo((OutputStream) new ByteArrayOutputStream()));
 
-		writer.reset();
-		assertEquals(0, writer.getDepth());
-		assertEquals(0, writer.size());
-		assertArrayEquals(new byte[0], writer.toByteArray());
+		serializer.reset();
+		assertEquals(0, serializer.getDepth());
+		assertEquals(0, serializer.size());
+		assertArrayEquals(new byte[0], serializer.toByteArray());
 	}
 
 	@Test
-	public void testWriteChildTlvWriterAndPaddingFFEdgeCases() {
-		TlvWriter child = new TlvWriter();
+	public void testWriteChildTlvSerializerAndPaddingFFEdgeCases() {
+		TlvSerializer child = new TlvSerializer();
 		child.setPaddingFF(true);
 		child.writePadding(1)
 			.write(0x9FFF01, new byte[] { (byte) 0xFF, (byte) 0xFF }) // FF in tag non-first byte and in payload
 			.writePadding(1);
 
-		TlvWriter parent = new TlvWriter();
+		TlvSerializer parent = new TlvSerializer();
 		parent.setPaddingFF(true);
 		parent.writePadding(1)
 			.write(0x6E, child)
@@ -496,8 +496,8 @@ public class TlvWriterTest {
 		parent.setPaddingFF(false);
 		parent.reset();
 		parent.write(0xFF5A, new byte[] { 0x01 })
-			.write(0x6E, new TlvWriter())
-			.write(0x9F38, new TagLengthWriter());
+			.write(0x6E, new TlvSerializer())
+			.write(0x9F38, new TagLengthSerializer());
 		assertArrayEquals(HexFormat.of().parseHex("FF5A0101" + "6E00" + "9F3800"), parent.toByteArray());
 	}
 
@@ -515,12 +515,12 @@ public class TlvWriterTest {
 		}
 		assertFalse(tags.isEmpty());
 
-		TlvWriter writer = new TlvWriter();
+		TlvSerializer serializer = new TlvSerializer();
 		for(int i = 0; i < tags.size(); i++) {
-			writer.writeUnsignedInt(toTag(tags.get(i).getTagBytes()), i);
+			serializer.writeUnsignedInt(toTag(tags.get(i).getTagBytes()), i);
 		}
 
-		LenientTlvPullParser parser = new LenientTlvPullParser(writer.getBuffer(), 0, writer.size());
+		LenientTlvPullParser parser = new LenientTlvPullParser(serializer.getBuffer(), 0, serializer.size());
 		for(int i = 0; i < tags.size(); i++) {
 			assertEquals(toTag(tags.get(i).getTagBytes()), parser.nextTag(), tags.get(i).toString());
 			byte[] expectedPayload = i <= 0xFF ? new byte[] { (byte) i } : new byte[] { (byte) (i >>> 8), (byte) i };
