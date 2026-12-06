@@ -11,4 +11,4 @@ plugins {
 }
 
 rootProject.name = 'tlv-pull-parser'
-include('parser', 'utilities')
+include('parser', 'serializer', 'utilities')
