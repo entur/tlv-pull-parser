@@ -1,12 +1,15 @@
 # tlv-pull-parser
-This project hosts a TLV parser and a few utilities for working with TLV content from smart cards. 
+This project hosts a TLV parser, a TLV writer, and utilities for working with TLV content from smart cards. 
 
- * Efficient TLV pull-parser
+ * Efficient TLV pull-parser (`parser`)
    * reusable instances
    * minimal/zero object creation
    * simple drill-down support 
      * code structure mirrors TLV data structure
- * Customizable TLV pretty-printer
+ * Reusable BER-TLV writer (`writer`)
+   * single growable buffer with nested tag support
+   * zero runtime dependencies
+ * Customizable TLV pretty-printer (`utilities`)
  
 The project has zero dependencies, and runs on Java 8 and later, including Android.
 
@@ -89,6 +92,32 @@ which applies to the child parsers too. The pretty-printer has the same setting:
 The pretty-printer also prints data which the parsers do not return, as it is malformed, as far as it can be read, and marks 
 where the parsers stop with `[malformed tag]` or `[malformed length]`. For example, it goes on after a tag of more than 4 bytes, 
 and prints the content of a constructed data object of indefinite length up to its end-of-contents.
+
+## Writing TLV
+Create a reusable `TlvWriter` (module `writer`) to encode definite-form BER-TLV into a single growable buffer, or
+`TagLengthWriter` for tag-length lists (such as EMV PDOL/CDOL):
+
+```java
+TlvWriter writer = new TlvWriter();
+writer.begin(0x6E)
+    .begin(0x7A)
+        .writeUnsignedInt(0x93, 0x24, 3)
+    .end()
+    .writeUnsignedByte(0x8A, 0x05)
+.end();
+byte[] encoded = writer.toByteArray();
+```
+
+```java
+TagLengthWriter pdol = new TagLengthWriter()
+    .write(0x9F02, 6)
+    .write(0x9F1A, 2);
+writer.reset();
+writer.write(0x9F38, pdol);
+```
+
+Both writers support `setPaddingFF(true)` for ISO/IEC 7816-4 mode (rejects `FF`-prefixed tags and emits `FF` in
+`writePadding(int)`), and `reset()` to reuse the backing buffer.
 
 # Release
 Release version is determined from the latest release tag. Add `[major|minor|patch]` to the commit message to control version increment. 
